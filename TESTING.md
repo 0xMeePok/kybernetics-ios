@@ -13,7 +13,8 @@ link → logs. The mock screen also saves every picture it receives so you can l
 - This Mac (Apple silicon), with about **25 GB free** for Xcode and the iOS Simulator.
 - An **Apple ID** (the one you use for the App Store is fine). No paid developer account.
 - Python 3, for the mock screen (macOS has it).
-- This repo on your Mac: `~/Desktop/Repos/kybernetics-ios`.
+- This repo on your Mac, at `~/Desktop/Repos/kybernetics-ios`:
+  `git clone https://github.com/0xMeePok/kybernetics-ios.git ~/Desktop/Repos/kybernetics-ios`.
 - For part 4: your iPhone and its cable. The cable only puts the app on the phone; the app
   itself never uses USB.
 
@@ -21,14 +22,8 @@ link → logs. The mock screen also saves every picture it receives so you can l
 
 Everything that builds or runs an iPhone app needs Xcode, Apple's developer app. It's free.
 
-1. **Make room.** Xcode plus the iOS Simulator take roughly 20 GB, and this Mac had about 29 GB
-   free on 5 December. These two folders are only build leftovers (the apps rebuild them when
-   needed) and free about 5 GB:
-
-   ```bash
-   rm -rf ~/Desktop/Repos/esper-magician-android/src-tauri/target ~/Desktop/Repos/esper-magician-macos/src-tauri/target
-   ```
-
+1. **Make room.** Xcode plus the iOS Simulator take roughly 20 GB, and building needs a few more.
+   Check under **Apple menu → System Settings → General → Storage**.
 2. Open the **App Store**, search for **Xcode**, and click **Get** (sign in with your Apple ID if
    it asks). The download is large; leave it running.
 3. Open **Xcode** from Applications once it's installed. Agree to the licence (it asks for your

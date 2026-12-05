@@ -99,6 +99,11 @@ and its tests (the same 275 as on Android), the Xcode project (made by `tauri io
 the Swift plugin, type-checked against Tauri's own Swift code. Building the app needs Xcode, so
 the Simulator build and its Release come once Xcode is installed (TESTING.md, part 1).
 
+On 5 December 2026 the work moved to a Windows PC and that Mac's build tools were removed. Xcode
+only runs on macOS, so this app needs a Mac again to be built
+([Kybernetics for Android's WINDOWS.md](https://github.com/0xMeePok/esper-magician-android/blob/main/WINDOWS.md)
+has the hand-over).
+
 ## Where this code came from
 
 The same as the Android app: the website,
