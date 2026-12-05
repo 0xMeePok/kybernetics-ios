@@ -1,0 +1,120 @@
+.viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-align: center;
+}
+
+.viewport__interior {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.viewport__copy {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  color: #eeeeee;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.viewport__busy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.viewport__spinner {
+  box-sizing: border-box;
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgb(255 255 255 / 35%);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: viewport-spin 0.8s linear infinite;
+}
+
+/* ASH-22 framing rule: bitmaps are contained, and #2A2A2A shows as letterbox bars. */
+.viewport__image,
+.viewport__still {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* A crop matches the screen's shape, so the cropped picture fills the screen edge to edge. */
+.viewport__crop {
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.viewport__cropped {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  transform-origin: center center;
+}
+
+/* Native examples are drawn at the screen's exact pixels, never letterboxed. */
+.example-canvas {
+  display: block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+}
+
+.board-status {
+  /* 352px is the 2.8-inch bezel. Follow the column when it is narrower. */
+  width: 100%;
+  max-width: calc(320px + (var(--bezel-frame) * 2));
+  margin-top: var(--space-2);
+}
+
+.board-status:not(:has(.helper, .board-error)) {
+  margin-top: 0;
+}
+
+.board-status .helper {
+  text-align: center;
+}
+
+.board-error {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 0;
+  background: #fff1f2;
+  color: #9f1239;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+@keyframes viewport-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewport__spinner {
+    animation: none;
+  }
+}

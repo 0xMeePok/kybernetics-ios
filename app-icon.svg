@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Kybernetics app icon: the site's star on graph paper, as on ashleychung.xyz. -->
+  <rect width="1024" height="1024" fill="#e6e4dc"/>
+  <g stroke="#111111" stroke-opacity="0.09" stroke-width="4">
+    <path d="M128 0V1024M256 0V1024M384 0V1024M512 0V1024M640 0V1024M768 0V1024M896 0V1024"/>
+    <path d="M0 128H1024M0 256H1024M0 384H1024M0 512H1024M0 640H1024M0 768H1024M0 896H1024"/>
+  </g>
+  <rect x="152" y="152" width="720" height="720" fill="#f1efe8" stroke="#111111" stroke-width="28"/>
+  <rect x="188" y="188" width="720" height="720" fill="none" stroke="#111111" stroke-width="28" opacity="0"/>
+  <path transform="translate(212 212) scale(25)" d="M12 1l3.2 7.2 7.8.7-5.9 5.2 1.8 7.7L12 17.8 5.1 21.8l1.8-7.7L1 8.9l7.8-.7z" fill="#8c2e28"/>
+</svg>

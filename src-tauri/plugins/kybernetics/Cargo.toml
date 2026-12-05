@@ -1,0 +1,14 @@
+[package]
+name = "tauri-plugin-kybernetics"
+version = "0.1.0"
+description = "Kybernetics' iOS side: Bonjour with NWBrowser, the clipboard, the share sheet and Settings"
+edition = "2024"
+rust-version = "1.90"
+links = "tauri-plugin-kybernetics"
+publish = false
+
+[dependencies]
+tauri = { version = "2.12.7" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

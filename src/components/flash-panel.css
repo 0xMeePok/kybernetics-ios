@@ -1,0 +1,347 @@
+.flash {
+  width: 100%;
+  max-width: calc(320px + (var(--bezel-frame) * 2));
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.button-primary {
+  width: 100%;
+  min-height: 48px;
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.button-primary:hover:not([aria-disabled='true']) {
+  background: #0d655e;
+}
+
+.button-primary[aria-disabled='true'] {
+  border-color: var(--color-line);
+  background: #e9e7e1;
+  color: var(--color-secondary);
+  cursor: not-allowed;
+}
+
+.flash__helper {
+  margin: 0;
+  text-align: center;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.flash__status {
+  display: grid;
+  gap: var(--space-2);
+  padding: 12px 16px;
+  background: var(--color-surface);
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flash__status p {
+  margin: 0;
+}
+
+.flash__status--done {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.flash__bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 0;
+  background: #e9e7e1;
+}
+
+.flash__bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transition: width 120ms linear;
+}
+
+.flash__bar--busy::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  border-radius: 0;
+  background: var(--color-accent);
+  animation: flash-busy 1.2s ease-in-out infinite;
+}
+
+@keyframes flash-busy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash__bar span {
+    transition: none;
+  }
+  .flash__bar--busy::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+}
+
+.flash__wifi {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-surface);
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flash__wifi h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.flash__wifi p {
+  margin: 0;
+}
+
+.flash__done {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.flash__wifi label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.flash__wifi input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-radio);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-weight: 400;
+}
+
+.flash__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.flash__actions .button {
+  flex: 1;
+}
+
+.flash__boards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flash__boards legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.flash__boards > .helper {
+  margin: 0;
+}
+
+.flash__board {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.flash__board input {
+  margin-top: 3px;
+  accent-color: var(--color-accent);
+}
+
+.flash__board > span {
+  display: grid;
+}
+
+.flash__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.flash__buttons--one {
+  grid-template-columns: 1fr;
+}
+
+.flash__send-to {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.flash__send-to legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.flash__send-to-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 15px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.flash__send-to-item:has(input:checked) {
+  border-color: var(--color-ink);
+}
+
+.flash__send-to-item:has(input:disabled) {
+  cursor: default;
+}
+
+.flash__send-to-item input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+
+.flash__send-to-item .helper {
+  margin: 0;
+  font-size: 13px;
+}
+
+.flash__status--dismissable {
+  position: relative;
+  padding-right: 40px;
+}
+
+.flash__dismiss {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-secondary);
+  font-size: 20px;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.flash__dismiss:hover {
+  background: rgb(0 0 0 / 6%);
+  color: var(--color-ink);
+}
+
+.flash__dismiss:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.flash__connect {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flash__connect > label {
+  font-weight: 600;
+}
+
+.flash__connect p {
+  margin: 0;
+}
+
+.flash__connect-row {
+  display: flex;
+  gap: 8px;
+}
+
+.flash__connect-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+
+.flash__screen {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.flash__screen code {
+  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.flash__usb {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flash__usb > summary {
+  cursor: pointer;
+  color: var(--color-secondary);
+}
+
+.flash__usb[open] {
+  display: grid;
+  gap: 8px;
+}
+
+.flash__usb > .helper {
+  margin: 0;
+}

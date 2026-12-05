@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the iOS app's Info.plist by Tauri. -->
+<plist version="1.0">
+<dict>
+  <!-- Shown in iOS's "find and connect to devices on your local network" question. -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Kybernetics finds your screen on your Wi-Fi and sends pictures, signs and games to it.</string>
+  <!-- The screen's player advertises itself over Bonjour as _http._tcp (NWBrowser browses it). -->
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_http._tcp</string>
+  </array>
+  <!-- The screen only speaks plain http on the local network. Requests go through the app's Rust
+       code (not URLSession), but this keeps anything Apple's networking does in line. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <!-- Exported logs go to the app's Documents folder: show it in the Files app. -->
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
+</dict>
+</plist>

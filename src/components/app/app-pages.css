@@ -1,0 +1,198 @@
+/*
+ * The app's own pages (link → screen, setup, logs), drawn with the website's tokens and
+ * classes (index.css): paper panels with ink lines, DM Mono labels, no rounded corners.
+ */
+
+.app-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.app-stack .panel h2 {
+  margin-bottom: 4px;
+}
+
+.app-stack .flash,
+.app-stack .serial {
+  max-width: none;
+}
+
+.discovery__list,
+.saved-screens {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.discovery__item,
+.saved-screens__item {
+  border: var(--line) solid var(--color-line);
+  background: var(--color-page);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.discovery__item code,
+.saved-screens__item code,
+.info-table dd,
+.app-log__lines {
+  font-family: var(--font-mono);
+}
+
+.app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.button-small {
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.info-table {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.info-table dt {
+  color: var(--color-secondary);
+  font-family: var(--font-mono);
+  text-transform: lowercase;
+}
+
+.info-table dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup__steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.setup label {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  font-weight: 500;
+}
+
+.setup input:not([type='radio']):not([type='checkbox']) {
+  font: inherit;
+  padding: 8px 10px;
+  border: var(--line) solid var(--color-line);
+  background: var(--color-page);
+  color: var(--color-ink);
+  min-width: 0;
+  border-radius: 0;
+}
+
+.setup__networks {
+  border: var(--line) solid var(--color-line);
+  margin: 10px 0;
+  padding: 8px 12px;
+}
+
+.setup .setup__network,
+.setup .setup__reveal {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 400;
+  margin-top: 4px;
+}
+
+.setup__form .button-primary {
+  margin-top: 12px;
+}
+
+.app-log__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.app-log__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.app-log__lines {
+  height: 360px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.app-log__line--warn {
+  color: #b45309;
+}
+
+.app-log__line--error {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.log-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-tools__message {
+  font-size: 13px;
+}
+
+.screen-chip {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 55vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-chip__dot {
+  width: 8px;
+  height: 8px;
+  border: var(--line) solid var(--color-ink);
+  flex: none;
+}
+
+.screen-chip--on .screen-chip__dot {
+  background: var(--acid);
+}
+
+.screen-chip--failed .screen-chip__dot {
+  background: var(--orange);
+}

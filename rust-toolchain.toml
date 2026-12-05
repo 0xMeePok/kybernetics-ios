@@ -1,0 +1,6 @@
+# The Rust version this app is built and tested with. rustup reads this file;
+# Homebrew's Rust doesn't (put ~/.cargo/bin first in PATH, see README).
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+targets = ["aarch64-apple-ios", "aarch64-apple-ios-sim"]
