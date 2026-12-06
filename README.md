@@ -13,7 +13,8 @@ things iOS does its own way.
 - **Builds:** `builds/Kybernetics-<version>-ios-simulator.zip`, for the iPhone Simulator on an
   Apple silicon Mac, and `Kybernetics-<version>-ios-unsigned.ipa`, for a real iPhone once a
   sideloading tool has signed it. Building needs Xcode: on a Mac (TESTING.md, part 1), or on
-  GitHub's Macs with the **Build iOS** workflow (TESTING.md, part 6).
+  GitHub's Macs with the **Build iOS** workflow (TESTING.md, part 6). The **Test iOS in the
+  Simulator** workflow tests it there in the iPhone Simulator (part 7).
 - **On your own iPhone, with a free Apple ID:** from a Mac with Xcode (TESTING.md, part 4), or
   from Windows with Sideloadly and the workflow's `.ipa` (TESTING.md, part 6). Either way the
   app lasts 7 days, then you install it again.
@@ -164,6 +165,13 @@ xcrun simctl launch booted io.github.kybernetics --autotest '{"screen":"127.0.0.
 
 Its `autotest: …` lines are in the App log, and in the Mac's log stream (TESTING.md).
 
+`scripts/simulator-test.sh` does the whole check in one command: it starts three mocks (a
+1.23.0 screen, one in set-up mode, a 1.4.0 player), boots an iPhone Simulator, installs the
+Simulator app and runs the autotest twice, expecting 0 problems against the 1.23.0 mock and
+exactly the four "too old" refusals against the 1.4.0 one. There's no iPhone Simulator for
+Windows, so without a Mac the **Test iOS in the Simulator** workflow
+(`.github/workflows/test-ios-simulator.yml`) runs it on GitHub's Macs (TESTING.md, part 7).
+
 ## Project layout
 
 ```
@@ -173,8 +181,9 @@ src-tauri/                   the Rust side (Tauri 2): http.rs, discovery.rs, fil
   gen/apple/                 the Xcode project (project.yml → kybernetics.xcodeproj)
   Info.ios.plist             Local Network and Bonjour keys
 tools/mock-screen/           the mock screen
-scripts/                     build-ios-sim.sh, build-ios-unsigned.sh, open-xcode.sh, env.sh
-.github/workflows/           build-ios.yml: the same builds on GitHub's Macs, started by hand
+scripts/                     build-ios-sim.sh, build-ios-unsigned.sh, simulator-test.sh, open-xcode.sh, env.sh
+.github/workflows/           build-ios.yml (the builds) and test-ios-simulator.yml (the Simulator
+                             test) on GitHub's Macs, started by hand
 builds/                      the Simulator build and its SHA-256
 ```
 

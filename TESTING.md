@@ -6,7 +6,8 @@ your real screen.
 
 **No Mac?** Skip to [part 6](#6-without-a-mac-build-on-github-install-from-windows): GitHub's
 Macs build the app, and a Windows sideloading tool signs it with your free Apple ID and puts it
-on your iPhone. There is no Simulator then; you test on the iPhone itself.
+on your iPhone, where you test it by hand. [Part 7](#7-without-a-mac-the-simulator-on-githubs-macs)
+runs the automatic test in the iPhone Simulator on GitHub's Macs.
 
 Your screen's display is dark, so don't judge by the glass. Judge by what the app shows: the
 screen's answers (`/info`), its log, the CRC check, and **What the screen reported** under
@@ -306,4 +307,56 @@ PC instead of a Mac. The phone and the PC must be on the same Wi-Fi.
    (`192.168.0.23`, `192.168.0.23:8081`, `192.168.0.23:8082`), and open
    `http://127.0.0.1/mock` on the PC to see the last picture. Finding the mock by Bonjour needs
    `pip install zeroconf` on the PC; without it, type the address.
-3. The automatic smoke test needs the Simulator (`xcrun simctl`), so it isn't available here.
+3. The automatic smoke test needs the Simulator (`xcrun simctl`), so it can't run on the PC. Part 7
+   runs it on GitHub's Macs instead.
+
+## 7. Without a Mac: the Simulator on GitHub's Macs
+
+Apple's **iPhone Simulator** is the official way to run an iPhone app without an iPhone. It's part
+of Xcode, so it only runs on macOS, and Apple's licence only allows macOS on Apple hardware. So
+there is no iPhone emulator to install on Windows. The nearest official route is to run it on
+GitHub's Macs: the workflow `.github/workflows/test-ios-simulator.yml` builds the Simulator app,
+starts the three mock screens on that Mac, boots an iPhone Simulator, installs the app and runs
+the automatic smoke test twice, with `scripts/simulator-test.sh`:
+
+- **The full run** sends all seven kinds of screen to the Wi-Fi mock (each must come back with
+  "the screen's log reports the same CRC"), sets the brightness, goes through the Wi-Fi set-up
+  with a wrong and then the right password, and exports the log. It must end with **0 problems**.
+- **The old-player run** sends the same seven to the 1.4.0 mock: text, shots, forehead and bottle
+  must each be refused as "too old", and the pictures, GIF and callout must arrive (**4
+  problems**, the right answer).
+
+The run fails if either comes out differently. It doesn't cover Bonjour (the mocks run with
+`--no-mdns`), the Local Network question (the Simulator doesn't ask it), or anything you'd judge
+by eye: those stay in the part 3 checklist, on a Mac or on your iPhone (part 6).
+
+A run costs Mac minutes like part 6 (10 times in a private repo, roughly 15 to 30 minutes a run).
+
+1. **Actions** tab → **Test iOS in the Simulator** → **Run workflow** (the **device** box can
+   stay empty: it takes the newest iPhone available). Or from PowerShell:
+
+   ```powershell
+   gh workflow run test-ios-simulator.yml --repo 0xMeePok/kybernetics-ios
+   ```
+
+2. A green tick means both runs came out right. The step **Autotest in the Simulator against
+   the mock screens** shows every autotest line. Download the artifact
+   **kybernetics-ios-simulator-test-…** for the details (this fetches every such artifact still
+   kept, each into a folder named after its commit):
+
+   ```powershell
+   gh run download --repo 0xMeePok/kybernetics-ios --pattern "kybernetics-ios-simulator-test-*" --dir E:\dev\downloads\kybernetics-ios-sim
+   ```
+
+   In its `test-results\<time>-simulator\`: `summary.txt`, `autotest-full.txt` and
+   `autotest-old-player.txt` (the autotest lines), `app-log-*.txt` (the app's own log),
+   `screen-*.png` (the Simulator's screen after each run) and the mocks' logs. The Simulator app
+   itself (`Kybernetics-<version>-ios-simulator.zip`) is there too, for a Mac.
+
+On a Mac, the same script runs the same test locally after `scripts/build-ios-sim.sh`:
+
+```bash
+scripts/simulator-test.sh
+```
+
+(`KYB_DEVICE="iPhone 16 Pro" scripts/simulator-test.sh` picks a particular Simulator.)
