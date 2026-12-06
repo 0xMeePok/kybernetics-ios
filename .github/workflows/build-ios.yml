@@ -1,0 +1,79 @@
+# Builds Kybernetics for iPhone on GitHub's Macs, for working without a Mac. Started by hand:
+# Actions tab -> "Build iOS" -> Run workflow (or: gh workflow run build-ios.yml).
+#
+# Always: the unsigned iPhone app (.ipa), for a sideloading tool to sign with your Apple ID
+# (TESTING.md, "On your iPhone from Windows"). Optionally: the iPhone Simulator app (.zip), which
+# only runs on a Mac.
+#
+# Mac minutes count 10 times against the account's Actions minutes in a private repo, so it only
+# runs when started, and the Rust build is cached between runs.
+name: Build iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      simulator:
+        description: Also build the iPhone Simulator app (only useful on a Mac)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Rust (the version and iOS targets in rust-toolchain.toml)
+        run: |
+          # rustup 1.28+ installs the toolchain file's version and targets with no arguments;
+          # older rustup does that in "rustup show".
+          rustup toolchain install || true
+          rustup show
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ios-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'src-tauri/Cargo.lock') }}
+          restore-keys: ios-rust-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Xcode tools Tauri uses (xcodegen, CocoaPods)
+        run: |
+          command -v xcodegen || brew install xcodegen
+          command -v pod || brew install cocoapods
+          xcodebuild -version
+
+      - name: Install and test the page code
+        run: |
+          npm ci
+          npm test
+
+      - name: Build the unsigned iPhone app
+        run: KYB_SKIP_SETUP=1 scripts/build-ios-unsigned.sh
+
+      - name: Build the iPhone Simulator app
+        if: ${{ inputs.simulator }}
+        run: KYB_SKIP_SETUP=1 scripts/build-ios-sim.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kybernetics-ios-${{ github.sha }}
+          path: |
+            builds/Kybernetics-*-ios-*.ipa
+            builds/Kybernetics-*-ios-*.zip
+            builds/Kybernetics-*-ios-*.sha256
+          if-no-files-found: error
+          retention-days: 30
