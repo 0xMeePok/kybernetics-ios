@@ -2,12 +2,15 @@
 # Builds Kybernetics for the iPhone Simulator on an Apple silicon Mac, and zips the app into builds/
 # with its SHA-256. Needs Xcode and its iOS Simulator (TESTING.md, part 1).
 # Run from the repo root: scripts/build-ios-sim.sh
+# KYB_SKIP_SETUP=1 skips npm ci and the tests (the workflow runs them once for both builds).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 
-npm ci
-npm test
+if [ "${KYB_SKIP_SETUP:-}" != 1 ]; then
+  npm ci
+  npm test
+fi
 # The Simulator needs no signing, so no Apple ID is involved here.
 npx tauri ios build --target aarch64-sim --no-sign --ci
 

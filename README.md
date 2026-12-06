@@ -11,10 +11,12 @@ It is the same app as [Kybernetics for Android](https://github.com/0xMeePok/espe
 things iOS does its own way.
 
 - **Builds:** `builds/Kybernetics-<version>-ios-simulator.zip`, for the iPhone Simulator on an
-  Apple silicon Mac, and on the [Releases](../../releases) page with its SHA-256. Building it
-  needs Xcode (see TESTING.md, part 1).
-- **On your own iPhone:** built in Xcode with a free Apple ID; the app lasts 7 days, then you
-  build it again. Step by step in [TESTING.md](TESTING.md), part 4.
+  Apple silicon Mac, and `Kybernetics-<version>-ios-unsigned.ipa`, for a real iPhone once a
+  sideloading tool has signed it. Building needs Xcode: on a Mac (TESTING.md, part 1), or on
+  GitHub's Macs with the **Build iOS** workflow (TESTING.md, part 6).
+- **On your own iPhone, with a free Apple ID:** from a Mac with Xcode (TESTING.md, part 4), or
+  from Windows with Sideloadly and the workflow's `.ipa` (TESTING.md, part 6). Either way the
+  app lasts 7 days, then you install it again.
 - iOS 15 or newer. Bundle identifier `io.github.kybernetics`.
 
 ## Your screen's player decides what it can take
@@ -99,10 +101,12 @@ and its tests (the same 275 as on Android), the Xcode project (made by `tauri io
 the Swift plugin, type-checked against Tauri's own Swift code. Building the app needs Xcode, so
 the Simulator build and its Release come once Xcode is installed (TESTING.md, part 1).
 
-On 5 December 2026 the work moved to a Windows PC and that Mac's build tools were removed. Xcode
-only runs on macOS, so this app needs a Mac again to be built
+On 5 December 2026 the work moved to a Windows PC and that Mac's build tools were removed
 ([Kybernetics for Android's WINDOWS.md](https://github.com/0xMeePok/esper-magician-android/blob/main/WINDOWS.md)
-has the hand-over).
+has the hand-over). Xcode only runs on macOS, so since 6 December the **Build iOS** workflow
+(`.github/workflows/build-ios.yml`) builds the app on GitHub's Macs instead: the unsigned iPhone
+`.ipa` always, the Simulator app when asked. It is started by hand, because Mac minutes count
+10 times against the account's Actions minutes in a private repo.
 
 ## Where this code came from
 
@@ -141,6 +145,11 @@ It runs the tests, builds the app for the iPhone Simulator (no signing needed) a
 `builds/` with its `.sha256`. For your own iPhone, `scripts/open-xcode.sh` opens the project in
 Xcode with Tauri's tool running beside it (TESTING.md, part 4).
 
+`scripts/build-ios-unsigned.sh` builds the iPhone app without signing it
+(`tauri ios build --target aarch64 --no-sign`) into
+`builds/Kybernetics-<version>-ios-unsigned.ipa`, for Sideloadly or AltStore to sign with your
+Apple ID. The **Build iOS** workflow runs it on GitHub's Macs (TESTING.md, part 6).
+
 ## The mock screen and the smoke test
 
 [`tools/mock-screen/mock_screen.py`](tools/mock-screen/mock_screen.py) stands in for a screen
@@ -164,7 +173,8 @@ src-tauri/                   the Rust side (Tauri 2): http.rs, discovery.rs, fil
   gen/apple/                 the Xcode project (project.yml → kybernetics.xcodeproj)
   Info.ios.plist             Local Network and Bonjour keys
 tools/mock-screen/           the mock screen
-scripts/                     build-ios-sim.sh, open-xcode.sh, env.sh
+scripts/                     build-ios-sim.sh, build-ios-unsigned.sh, open-xcode.sh, env.sh
+.github/workflows/           build-ios.yml: the same builds on GitHub's Macs, started by hand
 builds/                      the Simulator build and its SHA-256
 ```
 

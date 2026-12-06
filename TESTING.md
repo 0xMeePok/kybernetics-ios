@@ -4,6 +4,10 @@ This walks you through testing the app on your Mac in the **iPhone Simulator**, 
 **mock screen** that runs on your Mac, then on **your own iPhone** with a free Apple ID, and with
 your real screen.
 
+**No Mac?** Skip to [part 6](#6-without-a-mac-build-on-github-install-from-windows): GitHub's
+Macs build the app, and a Windows sideloading tool signs it with your free Apple ID and puts it
+on your iPhone. There is no Simulator then; you test on the iPhone itself.
+
 Your screen's display is dark, so don't judge by the glass. Judge by what the app shows: the
 screen's answers (`/info`), its log, the CRC check, and **What the screen reported** under
 link → logs. The mock screen also saves every picture it receives so you can look at it.
@@ -213,3 +217,93 @@ within about 20 seconds it opens the hotspot. Switch the router back on. Then on
 3. When it says "Your screen is on … at http://…", go back to **Settings → Wi-Fi**, join your
    home Wi-Fi again, and press **Check the screen**. The hotspot turns itself off 90 seconds
    after joining.
+
+## 6. Without a Mac: build on GitHub, install from Windows
+
+Xcode only runs on macOS, but GitHub rents out Macs to run a repo's workflows (**Actions**).
+This repo's workflow, `.github/workflows/build-ios.yml`, builds the iPhone app there **without
+signing it**. A sideloading tool on Windows then signs it with your own free Apple ID and
+installs it, like Xcode does in part 4. The same limits apply: the app works for **7 days**, then
+you install it again, and up to 3 such apps can be on a phone at once.
+
+**Mac minutes are expensive.** In a private repo GitHub counts each minute on a Mac as 10
+minutes of the account's Actions allowance (the free plan has 2,000 a month, so about 200 Mac
+minutes). A first build takes roughly 20 to 30 minutes; later ones are faster because the Rust
+build is cached. The workflow only runs when you start it.
+
+### Build it on GitHub
+
+1. On GitHub, open the repo's **Actions** tab, pick **Build iOS** on the left, click **Run
+   workflow**, leave **Also build the iPhone Simulator app** unticked, and **Run workflow**. Or
+   from PowerShell:
+
+   ```powershell
+   gh workflow run build-ios.yml --repo 0xMeePok/kybernetics-ios
+   ```
+
+2. When the run has a green tick, open it and download the artifact
+   **kybernetics-ios-…** at the bottom (a zip), or from PowerShell, into a new folder:
+
+   ```powershell
+   gh run download --repo 0xMeePok/kybernetics-ios --dir E:\dev\downloads\kybernetics-ios
+   ```
+
+   Inside is `Kybernetics-0.2.0-ios-unsigned.ipa` and its `.sha256`. Check the file is the one
+   the run made (the two values must match):
+
+   ```powershell
+   Get-FileHash E:\dev\downloads\kybernetics-ios\*\Kybernetics-0.2.0-ios-unsigned.ipa; Get-Content E:\dev\downloads\kybernetics-ios\*\Kybernetics-0.2.0-ios-unsigned.ipa.sha256
+   ```
+
+   The run's log ("Build the unsigned iPhone app") also prints the app's bundle identifier,
+   version and Local Network text, and "signature: none": an unsigned app is expected here.
+
+### Put it on your iPhone with Sideloadly
+
+[Sideloadly](https://sideloadly.io) is a free Windows (and Mac) tool that does what Xcode's
+**Run** does: it signs the app with your Apple ID and installs it. (AltStore's AltServer for
+Windows works too; the steps are similar.) Both are third-party tools, not Apple's: you type your
+Apple ID into them yourself. Some people make a second Apple ID just for this.
+
+1. Install what Sideloadly's download page asks for on Windows (Apple's **iTunes** and
+   **iCloud**; it says which versions), then Sideloadly itself.
+2. **Connect the iPhone** to the PC with its cable, unlock it, and tap **Trust**. The cable only
+   puts the app on the phone; the app itself never uses USB. To install over Wi-Fi from then on,
+   tick **Sync with this iPhone over Wi-Fi** in iTunes once while the cable is in.
+3. In Sideloadly, drag `Kybernetics-0.2.0-ios-unsigned.ipa` onto the window, pick your iPhone,
+   type your Apple ID, and click **Start**. It asks for your Apple ID password and, if you have
+   two-factor authentication, the code Apple sends to your devices.
+4. **Turn on Developer Mode** (iOS 16 and newer): **Settings → Privacy & Security → Developer
+   Mode** → on, restart the phone and confirm.
+5. **Trust yourself:** **Settings → General → VPN & Device Management**, tap your Apple ID under
+   **Developer App**, and **Trust**.
+6. Open **Kybernetics**. When it asks to find devices on your local network, tap **Allow**.
+
+After 7 days the app stops opening: install the same `.ipa` again with Sideloadly (step 3).
+
+### Test on the iPhone, with the mock screen on the PC
+
+The checklist in part 3 works on the iPhone too, with the mock screens running on the Windows
+PC instead of a Mac. The phone and the PC must be on the same Wi-Fi.
+
+1. In the repo folder on the PC, start the mocks without `--bind 127.0.0.1`, so the phone can
+   reach them (Windows Firewall asks about Python: allow it on **private** networks):
+
+   ```powershell
+   python tools\mock-screen\mock_screen.py
+   ```
+
+   ```powershell
+   python tools\mock-screen\mock_screen.py --mode hotspot --port 8081 --code 5e7a90 --no-mdns
+   ```
+
+   ```powershell
+   python tools\mock-screen\mock_screen.py --player 1.4.0 --port 8082 --code c0ffee --no-mdns
+   ```
+
+   The first one prints the PC's address on your Wi-Fi, for example `192.168.0.23`.
+2. Go through the checklist in part 3 with the **PC's address** wherever it says `127.0.0.1`
+   (`192.168.0.23`, `192.168.0.23:8081`, `192.168.0.23:8082`), and open
+   `http://127.0.0.1/mock` on the PC to see the last picture. Finding the mock by Bonjour needs
+   `pip install zeroconf` on the PC; without it, type the address.
+3. The automatic smoke test needs the Simulator (`xcrun simctl`), so it isn't available here.
