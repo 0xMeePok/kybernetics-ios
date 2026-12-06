@@ -227,10 +227,13 @@ signing it**. A sideloading tool on Windows then signs it with your own free App
 installs it, like Xcode does in part 4. The same limits apply: the app works for **7 days**, then
 you install it again, and up to 3 such apps can be on a phone at once.
 
-**Mac minutes are expensive.** In a private repo GitHub counts each minute on a Mac as 10
-minutes of the account's Actions allowance (the free plan has 2,000 a month, so about 200 Mac
-minutes). A first build takes roughly 20 to 30 minutes; later ones are faster because the Rust
-build is cached. The workflow only runs when you start it.
+**It costs nothing:** this repo is public, and GitHub runs public repos' workflows free, Macs
+included. (In a private repo each Mac minute would count as 10 of the account's monthly Actions
+minutes.) Actions do stop when the GitHub account has a billing problem, public repos included:
+a run that says "the job was not started because your account is locked due to a billing issue"
+needs **Settings → Billing and plans** sorted out first. A first build takes roughly 20 to 30
+minutes; later ones are faster because the Rust build is cached. The workflow only runs when you
+start it.
 
 ### Build it on GitHub
 
@@ -330,7 +333,7 @@ The run fails if either comes out differently. It doesn't cover Bonjour (the moc
 `--no-mdns`), the Local Network question (the Simulator doesn't ask it), or anything you'd judge
 by eye: those stay in the part 3 checklist, on a Mac or on your iPhone (part 6).
 
-A run costs Mac minutes like part 6 (10 times in a private repo, roughly 15 to 30 minutes a run).
+Like part 6, a run is free (this repo is public) and takes roughly 15 to 30 minutes.
 
 1. **Actions** tab → **Test iOS in the Simulator** → **Run workflow** (the **device** box can
    stay empty: it takes the newest iPhone available). Or from PowerShell:

@@ -106,8 +106,8 @@ On 5 December 2026 the work moved to a Windows PC and that Mac's build tools wer
 ([Kybernetics for Android's WINDOWS.md](https://github.com/0xMeePok/esper-magician-android/blob/main/WINDOWS.md)
 has the hand-over). Xcode only runs on macOS, so since 6 December the **Build iOS** workflow
 (`.github/workflows/build-ios.yml`) builds the app on GitHub's Macs instead: the unsigned iPhone
-`.ipa` always, the Simulator app when asked. It is started by hand, because Mac minutes count
-10 times against the account's Actions minutes in a private repo.
+`.ipa` always, the Simulator app when asked, and **Test iOS in the Simulator** tests it there.
+Both are started by hand; they cost nothing, since this repo is public.
 
 ## Where this code came from
 

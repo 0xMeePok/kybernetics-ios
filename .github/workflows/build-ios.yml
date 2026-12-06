@@ -5,8 +5,8 @@
 # (TESTING.md, "On your iPhone from Windows"). Optionally: the iPhone Simulator app (.zip), which
 # only runs on a Mac.
 #
-# Mac minutes count 10 times against the account's Actions minutes in a private repo, so it only
-# runs when started, and the Rust build is cached between runs.
+# Free, since the repo is public. It only runs when started (a run takes 20 to 30 minutes), and
+# the Rust build is cached between runs.
 name: Build iOS
 
 on:

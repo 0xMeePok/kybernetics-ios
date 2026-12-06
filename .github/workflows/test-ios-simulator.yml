@@ -8,8 +8,8 @@
 # run fails if either autotest run doesn't come out as it should. The results (autotest lines,
 # the app's log, screenshots, the mocks' logs) and the Simulator app are kept for 30 days.
 #
-# Mac minutes count 10 times against the account's Actions minutes in a private repo (a run is
-# roughly 15 to 30 minutes), so it only runs when started, and the Rust build is cached.
+# Free, since the repo is public. It only runs when started (a run is roughly 15 to 30 minutes),
+# and the Rust build is cached.
 name: Test iOS in the Simulator
 
 on:
