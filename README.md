@@ -37,9 +37,10 @@ between boards instead, and the two can't be on together. A player built with Wi
 
 The app reads the player's version (`GET /info`) before every send and, if it's too old, says
 so instead of sending. Your test screen (`esper-49f5c0`) runs **1.4.0**, so today it takes
-pictures, GIFs and the callout. For the rest it needs a newer player built with Wi-Fi on, which
-the website doesn't publish: building one is a change to the website's firmware settings, and
-installing it takes USB.
+pictures, GIFs and the callout. For the rest it needs a newer player built with Wi-Fi on. The
+website doesn't publish one, so [`firmware/`](firmware/) has the website's newest player, 1.23.0,
+built with Wi-Fi on for each board it builds for (the 38-pin and 30-pin DevKits and the ESP32-C3
+Super Mini). Installing one takes USB, from a computer; `firmware/README.md` says how.
 
 ## What it does
 

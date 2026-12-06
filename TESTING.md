@@ -201,7 +201,9 @@ To refresh it after 7 days, connect the phone and repeat steps 4 and 5 (press â–
 
 Your test screen is `esper-49f5c0` (`ESPER-49F5C0`), at `192.168.0.16` on your home Wi-Fi, with
 player **1.4.0**: it takes pictures, GIFs and the callout. Text designs and games need a newer
-player built with Wi-Fi on (README, "Your screen's player decides what it can take").
+player built with Wi-Fi on (README, "Your screen's player decides what it can take"):
+[`firmware/`](firmware/) has 1.23.0 built that way for each board, installed over USB from a
+computer. None of those has run on a board yet, so the first install is also their first test.
 
 **On your Wi-Fi:** with the iPhone (or the Simulator) on your home Wi-Fi, the screen should
 appear under **Screens on this network**; if not, type `192.168.0.16`. Send a picture and check

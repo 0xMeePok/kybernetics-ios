@@ -1,0 +1,42 @@
+{
+  "name": "ESPER player with Wi-Fi",
+  "version": "1.23.0",
+  "wifi": true,
+  "source": "github.com/0xMeePok/kybernetics at 3d72f51",
+  "idf": "v6.1",
+  "screen": "1.9",
+  "board": "devkit-38",
+  "mediaOffset": 1900544,
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 4096,
+          "size": 26192,
+          "sha256": "b9dfbce9063402f0ec9ff54ecfd2f7e997a98921b330c14155d4e242aca3b0eb"
+        },
+        {
+          "path": "partition-table.bin",
+          "offset": 32768,
+          "size": 3072,
+          "sha256": "9c5352b86147175abc666de0e2950c01256865aab258646243c4426ccbb57d7d"
+        },
+        {
+          "path": "ota_data_initial.bin",
+          "offset": 57344,
+          "size": 8192,
+          "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+        },
+        {
+          "path": "esper_player.bin",
+          "offset": 65536,
+          "size": 939744,
+          "sha256": "953a8bd844abd07a6358085124cc7df5121f7cec4d7440d56bfe183b56bdcc2a"
+        }
+      ]
+    }
+  ]
+}
