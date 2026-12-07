@@ -203,7 +203,8 @@ Your test screen is `esper-49f5c0` (`ESPER-49F5C0`), at `192.168.0.16` on your h
 player **1.4.0**: it takes pictures, GIFs and the callout. Text designs and games need a newer
 player built with Wi-Fi on (README, "Your screen's player decides what it can take"):
 [`firmware/`](firmware/) has 1.23.0 built that way for each board, installed over USB from a
-computer. None of those has run on a board yet, so the first install is also their first test.
+computer. The ESP32-C3 Super Mini one runs on a real C3 (the USB test below); the two DevKit
+ones haven't run on a board yet, so their first install is also their first test.
 
 **On your Wi-Fi:** with the iPhone (or the Simulator) on your home Wi-Fi, the screen should
 appear under **Screens on this network**; if not, type `192.168.0.16`. Send a picture and check
@@ -220,6 +221,65 @@ within about 20 seconds it opens the hotspot. Switch the router back on. Then on
 3. When it says "Your screen is on … at http://…", go back to **Settings → Wi-Fi**, join your
    home Wi-Fi again, and press **Check the screen**. The hotspot turns itself off 90 seconds
    after joining.
+
+**From a fresh screen, every time: `scripts\usb-test.cmd` (Windows, screen on USB)**
+
+For a Windows computer with no Wi-Fi of its own. Plug the screen in by USB (it needs a player from
+[`firmware/`](firmware/)). The test sends the screen what the app sent, so it needs the app's
+sends first, in a `media\` folder. Any of these gives you one (the most recent is used; or pass
+`-MediaDir <folder>`):
+
+- the iPhone with the mock screen on the PC (part 6, "Test on the iPhone, with the mock screen on
+  the PC"): the first mock keeps every send in `test-results\iphone\media\`;
+- the Simulator test on GitHub's Macs (part 7): its artifact has `test-results\<run>\media\`;
+- the Android app's emulator test (`scripts\emulator-test.cmd` in the Android repo): the bytes
+  are the same, as both apps make the same sends.
+
+Each run of `scripts\usb-test.cmd` then:
+
+1. backs up the screen's settings and picture, **wipes them**, restarts it and checks it acts
+   like a new screen: "no Wi-Fi saved yet", its hotspot `ESPER-XXXXXX` on, the test card showing,
+   and "ready for Wi-Fi details" over Improv;
+2. gives it Wi-Fi details over USB. The hotspot page's Join and the USB set-up run the same
+   joining code in the player, so this tests what the app's hotspot set-up makes the screen do.
+   Without `-Wifi` it uses a network that doesn't exist: the join must fail cleanly with the
+   hotspot staying on, and after a restart the screen must try the saved network, give up and
+   reopen the hotspot (what happens away from home). With `-Wifi "Your WiFi"` it asks for the
+   password, joins for real, and checks this computer reaches the screen through your router;
+3. sends it everything the app sent (2 pictures, a GIF, a text design, the shot counter,
+   Forehead, Spin the Bottle): over Wi-Fi exactly as the app does with `-Wifi`, else written over
+   USB. The screen's log must report the same kind, size and CRC-32 and draw it;
+4. tries the live USB controls: gyro, shot counter (count, drink, turn), Spin the Bottle;
+5. puts the settings and picture back (`-Keep` leaves the screen as the test left it).
+
+Results go to `test-results\<time>-usb\`: `summary.txt` and the screen's whole `serial.log`.
+It needs a Python with esptool and pyserial: ESP-IDF's, or `python -m pip install esptool`.
+What it can't do without Wi-Fi on the computer: open the hotspot's own web page. The app's side
+of that is part 3's set-up checks against the mock, and the iPhone by hand below.
+
+**From a fresh screen, by hand (iPhone + USB)**
+
+1. `scripts\usb-test.cmd -Fresh` backs up the screen, wipes its settings and picture and
+   restarts it. The screen shows the test card; the script prints the hotspot's name and the
+   folder of the backup.
+2. In a second window, `scripts\usb-test.cmd -Watch` shows the screen's log live (it doesn't
+   restart the screen). Leave it running.
+3. On the iPhone: **Settings → Wi-Fi → ESPER-XXXXXX** (no password; "No Internet Connection" is
+   expected). In Kybernetics, **link → setup**: **Check set-up mode**, **Find networks**, pick
+   your home Wi-Fi, type its password, **Join**. The log shows `joining "…"`, then
+   `on Wi-Fi at http://192.168.x.x/` and `joined "…" from the setup page; hotspot off in 90 s`.
+4. **Settings → Wi-Fi**, back to your home Wi-Fi, then **Check the screen** in the app. The
+   screen should be listed under **Screens on this network**.
+5. Send a picture, a GIF, a text design and each game. For each, the log shows
+   `<kind>, <size> bytes, CRC 0x… OK` and a "drew …" line, and **What the screen reported** in
+   the app shows the same CRC.
+6. The computer can see it too, through the router, even on a cable: open
+   `http://192.168.x.x/info` (the address from step 3) in a browser.
+7. Away from home: power the screen somewhere your Wi-Fi doesn't reach (or switch the router's
+   2.4 GHz Wi-Fi off). After about 30 seconds the hotspot comes back
+   (`can't reach the saved Wi-Fi: opening the setup hotspot`).
+8. `scripts\usb-test.cmd -Restore <folder from step 1>` puts the screen back as it was. Or run
+   `-Fresh` again to repeat from scratch.
 
 ## 6. Without a Mac: build on GitHub, install from Windows
 
@@ -296,8 +356,10 @@ PC instead of a Mac. The phone and the PC must be on the same Wi-Fi.
    reach them (Windows Firewall asks about Python: allow it on **private** networks):
 
    ```powershell
-   python tools\mock-screen\mock_screen.py
+   python tools\mock-screen\mock_screen.py --save-media test-results\iphone\media
    ```
+
+   (`--save-media` keeps every send the iPhone makes, for the USB test in part 5.)
 
    ```powershell
    python tools\mock-screen\mock_screen.py --mode hotspot --port 8081 --code 5e7a90 --no-mdns

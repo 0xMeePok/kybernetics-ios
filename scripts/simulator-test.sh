@@ -18,7 +18,8 @@
 #
 # Bonjour isn't part of it (the mocks run with --no-mdns); TESTING.md part 3 checks that by hand.
 # Results go to test-results/<time>-simulator/: the autotest lines, the app's log, a screenshot
-# after each run, the mocks' logs and summary.txt. Exit code 0 when both runs came out right.
+# after each run, the mocks' logs, every send whole (media/, for scripts\usb-test.cmd on Windows)
+# and summary.txt. Exit code 0 when both runs came out right.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -63,7 +64,7 @@ start_mock() {
     > "$RESULTS/mock-$name.log" 2>&1 &
   pids+=($!)
 }
-start_mock wifi 8080
+start_mock wifi 8080 --save-media "$RESULTS/media"
 start_mock setup 8081 --mode hotspot --code 5e7a90
 start_mock old-player 8082 --player 1.4.0 --code c0ffee
 for port in 8080 8081 8082; do

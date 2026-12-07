@@ -223,6 +223,10 @@ class Screen:
         self.save_dir.mkdir(parents=True, exist_ok=True)
         self.hotspot_timer: threading.Timer | None = None
         self.version = args.player
+        # Every send kept whole (header and all), as it lands in the media partition, for
+        # scripts/usb-test.cmd to write to a real screen over USB.
+        self.media_dir = Path(args.save_media).expanduser().resolve() if args.save_media else None
+        self.media_sent = 0
 
     # ---- start-up, like app_main() in main.c and network_start() ----
 
@@ -397,6 +401,7 @@ class Screen:
         with self.lock:
             self.picture, self.picture_kind = stored, name
         self._save(stored, name)
+        self._save_media(body[:HEADER_BYTES + length], kind)
         if kind > 2:
             for _ in range(2):
                 log.add("I", "media", f"{name}, {length} bytes, CRC 0x{crc:08x} OK")
@@ -452,6 +457,16 @@ class Screen:
         elif kind == 8 and len(p) >= 9 and p[:4] == b"BOTL":
             log.add("I", "bottle", f"Spin the Bottle: {p[6]} truths, {p[7]} dares, {p[8]} slices")
             log.add("W", "bottle", "no gyro board: spin it and pick from the website")
+
+    def _save_media(self, image: bytes, kind: int) -> None:
+        if not self.media_dir:
+            return
+        self.media_dir.mkdir(parents=True, exist_ok=True)
+        with self.lock:
+            self.media_sent += 1
+            number = self.media_sent
+        slug = KINDS[kind][0].lower().replace(" ", "-")
+        (self.media_dir / f"{number:02d}-{slug}.media").write_bytes(image)
 
     def _save(self, payload: bytes, name: str) -> None:
         extension = {"GIF": "gif", "JPEG": "jpg"}.get(name, "bin")
@@ -766,6 +781,7 @@ def main() -> None:
     parser.add_argument("--scan-seconds", type=float, default=1.5, help="how long a Wi-Fi scan takes (default 1.5)")
     parser.add_argument("--hotspot-off", type=int, default=90, help="seconds the hotspot stays on after joining (default 90)")
     parser.add_argument("--save-dir", default=str(Path(__file__).with_name("received")), help="where the last picture is saved")
+    parser.add_argument("--save-media", help="also keep every send whole (header and all) in this folder, numbered, for scripts/usb-test.cmd")
     parser.add_argument("--no-mdns", action="store_true", help="don't advertise over Bonjour/mDNS")
     parser.add_argument("--quiet", action="store_true", help="don't print the log and requests")
     args = parser.parse_args()
