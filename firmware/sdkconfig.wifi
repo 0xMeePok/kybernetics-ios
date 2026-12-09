@@ -1,6 +1,0 @@
-# Overlay on the website's firmware/sdkconfig.defaults and sdkconfig.board.<board>: the ESPER
-# player with Wi-Fi on, which is the player this app talks to. Wi-Fi and the Link (several
-# screens run from one, Proximity) use the one radio, so turning Wi-Fi on turns the Link off,
-# as the website's Kconfig does by itself; it is said here so the build doesn't warn.
-CONFIG_ESPER_WIFI=y
-CONFIG_ESPER_LINK=n

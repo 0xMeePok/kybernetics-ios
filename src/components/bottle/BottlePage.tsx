@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { BUILT_IN_PROMPTS, type PromptKind } from '../../bottle/decks.ts'
 import {
   BOTTLE_H,
@@ -26,6 +26,7 @@ import type { FlashSource } from '../../flash/deviceAsset.ts'
 import { BOTTLE_TYPE } from '../../flash/mediaImage.ts'
 import { useFlash } from '../../flash/useFlash.ts'
 import { mediaBudget } from '../../flashLayout.ts'
+import { targetBoards, targetsSelf, useLinked, useSendTarget } from '../../link/linked.ts'
 import { SCREEN, SCREEN_ID } from '../../screens.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
@@ -129,8 +130,26 @@ export default function BottlePage() {
     identity: () => ({ item: 'bottle', version: '1' }),
   })
 
-  // The buttons here play the preview. On the screen, the gyro board's twist and tilts play it: the
-  // website's USB remote control (`bottle spin`, `bottle truth`) isn't in the app.
+  // Spins and picks go to the boards the sends go to too, if it's connected: this one, screens on your shared Wi-Fi network, or both.
+  const { sendLine, network } = flash
+  const connected = flash.connected
+  const linked = useLinked()
+  const target = useSendTarget()
+  const others = useMemo(() => targetBoards(target, linked), [target, linked])
+  const self = targetsSelf(target, linked)
+  const toScreen = useCallback(
+    (line: string) => {
+      if (!connected) return
+      if (self) void sendLine(line)
+      if (!others) return
+      const through = network()
+      if (!through) return
+      void (async () => {
+        for (const board of others) await through.command(board.mac, line).catch(() => {})
+      })()
+    },
+    [connected, self, others, sendLine, network],
+  )
 
   // The preview plays the game as the screen does; with no gyro here, the buttons spin and pick.
   useEffect(() => {
@@ -174,12 +193,14 @@ export default function BottlePage() {
     const b = game.current
     if (!b) return
     bottleSpin(b, clock.current)
+    toScreen('bottle spin')
   }
 
   function choose(dare: boolean) {
     const b = game.current
     if (!b) return
     bottleChoose(b, clock.current, dare)
+    toScreen(dare ? 'bottle dare' : 'bottle truth')
   }
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
@@ -192,7 +213,7 @@ export default function BottlePage() {
 
   const canPick = PICKING.includes(phase)
   const turn = slice >= 0 && slice < slices ? who(saved, slice) : null
-  // The newest truth or dare the screen itself dealt, from its log over Wi-Fi.
+  // The newest truth or dare the screen itself dealt, when it's connected.
   let fromScreen: { kind: PromptKind; text: string } | null = null
   for (let i = flash.log.length - 1; i >= 0 && !fromScreen; i--) {
     const line = flash.log[i]!
@@ -248,10 +269,11 @@ export default function BottlePage() {
               )}
             </p>
             <p className="helper bottle-preview__hint">
-              Try it here: Space spins, then the left arrow key picks truth and the right, dare. These buttons play the preview; on your
-              screen, the gyro board’s twist and tilts play it.
+              {connected
+                ? 'Your screen is connected: Spin, Truth and Dare work it too.'
+                : 'Try it here: Space spins, then the left arrow key picks truth and the right, dare. Connect to your screen over its Wi-Fi and these buttons work it too.'}
             </p>
-            {flash.device && fromScreen ? (
+            {connected && fromScreen ? (
               <p className="bottle-preview__screen" aria-live="polite">
                 On your screen: <strong>{fromScreen.kind === 'truth' ? 'Truth' : 'Dare'}</strong> {fromScreen.text}
               </p>
@@ -262,26 +284,21 @@ export default function BottlePage() {
           <FlashPanel
             state={flash.state}
             blocked={null}
-            screenUrl={flash.device?.url ?? null}
             onStartWifi={flash.startWifi}
+            onStartLinked={flash.startLinked}
             onDismiss={flash.dismiss}
+            ownWifi={flash.ownWifi}
           />
           <p className="helper bottle-page__send-note">
             Sending puts Spin the Bottle on your screen with {truths.length} {truths.length === 1 ? 'truth' : 'truths'} and {dares.length}{' '}
             {dares.length === 1 ? 'dare' : 'dares'}
             {truths.length || dares.length ? '.' : ': just the bottle.'}
           </p>
-          {flash.device ? (
+          {flash.connected ? (
             <SerialPanel
               log={flash.log}
               expected={flash.expected}
-              knownUrl={flash.device.url}
-              wifiLog={flash.wifiLog}
-              lastHeard={flash.lastHeard}
-              onStart={flash.startWifiLog}
-              onStop={flash.stopWifiLog}
-              onClear={flash.clearLog}
-              onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
+              monitoring={flash.monitoring}
             />
           ) : null}
         </div>
@@ -403,16 +420,17 @@ export default function BottlePage() {
             <h2 id="bottle-how-heading">How to play</h2>
             <ol className="bottle-how__steps">
               <li>Lay the screen flat in the middle of the table, everyone sitting round it.</li>
-              <li>Give it a quick twist on the table to spin the bottle (the harder the twist, the further it spins).</li>
+              <li>Give it a quick twist on the table to spin the bottle (the harder the twist, the further it spins), or press Spin here.</li>
               <li>When it stops, its cap points at whoever’s turn it is (and with slices, their slice lights up and their name shows).</li>
               <li>
-                They lift the screen and tilt it towards themselves for a truth, or away from themselves (its top edge down) for a dare.
+                They lift the screen and tilt it towards themselves for a truth, or away from themselves (its top edge down) for a dare. Or
+                press Truth or Dare here.
               </li>
               <li>Twist it again for the next turn.</li>
             </ol>
             <p className="helper">
               Just want to read it? Leave it flat: once it asks, lifting it towards you counts as a truth. The twist and the tilts need the gyro
-              board wired as on the Shots page. Without one, the website can spin and pick over USB; this app can't, as it has no USB.
+              board; without it, spin and pick from this page over Wi-Fi.
             </p>
           </section>
         </div>

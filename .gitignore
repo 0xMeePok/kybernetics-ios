@@ -23,15 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# ESP-IDF build output
-firmware/build*/
-firmware/sdkconfig
-firmware/sdkconfig.old
-firmware/managed_components/
-
 # The mock screen's saved pictures
 tools/mock-screen/received/
 __pycache__/
 
-# scripts/simulator-test.sh's results: logs, screenshots, the unzipped app
-test-results/

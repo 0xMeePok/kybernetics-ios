@@ -6,9 +6,9 @@ import { byNewest, type UploadRecord } from './uploadsDb.ts'
 export const SAVED_MESSAGE = 'Saved to My uploads'
 export const REMOVED_MESSAGE = 'Removed'
 export const QUOTA_MESSAGE =
-  "Couldn't save this upload. Your device storage for this site is full. Remove an older upload and try again."
+  "Couldn't save this upload. This device's storage for the app is full. Remove an older upload and try again."
 export const UNAVAILABLE_MESSAGE =
-  "Uploads can't be saved in this browser. They'll still show on the screen."
+  "Uploads can't be saved on this device. They'll still show on the screen."
 
 export type UploadListState = {
   phase: 'loading' | 'ready' | 'unavailable'

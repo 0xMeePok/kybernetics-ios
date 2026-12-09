@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type { FlashSource } from '../../flash/deviceAsset.ts'
-import { SCENE_PLAYER_VERSION, SCENE_TYPE } from '../../flash/mediaImage.ts'
+import { SCENE_TYPE } from '../../flash/mediaImage.ts'
 import { useFlash } from '../../flash/useFlash.ts'
 import { formatBytes, mediaBudget } from '../../flashLayout.ts'
 import { SCREEN, SCREEN_ID } from '../../screens.ts'
@@ -198,7 +198,7 @@ export default function TextPage() {
       await refreshLibrary()
       return record
     } catch {
-      setNotice("Couldn't save the design in this browser. It may be out of space or in private browsing.")
+      setNotice("Couldn't save the design on this device. It may be out of space.")
       return null
     } finally {
       setSaving(false)
@@ -424,24 +424,16 @@ export default function TextPage() {
           <FlashPanel
             state={flash.state}
             blocked={empty ? 'Add some text or a picture first.' : null}
-            screenUrl={flash.device?.url ?? null}
             onStartWifi={flash.startWifi}
+            onStartLinked={flash.startLinked}
             onDismiss={flash.dismiss}
+            ownWifi={flash.ownWifi}
           />
-          <p className="helper text-page__player-note">
-            Text designs need the screen’s player {SCENE_PLAYER_VERSION} or newer, built with Wi-Fi on. The app checks before it sends.
-          </p>
-          {flash.device ? (
+          {flash.connected ? (
             <SerialPanel
               log={flash.log}
               expected={flash.expected}
-              knownUrl={flash.device.url}
-              wifiLog={flash.wifiLog}
-              lastHeard={flash.lastHeard}
-              onStart={flash.startWifiLog}
-              onStop={flash.stopWifiLog}
-              onClear={flash.clearLog}
-              onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
+              monitoring={flash.monitoring}
             />
           ) : null}
         </div>

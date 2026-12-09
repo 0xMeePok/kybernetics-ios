@@ -1,9 +1,13 @@
+import type { BoardId } from '../boards.ts'
+
 /**
- * The screen's log, line by line, read over Wi-Fi (GET /log). `board` lines are the screen's own
- * output; `note` lines are the app's remarks about the stream, such as a gap, and are labelled as
- * such. Every `board` line was received. (The website also has `esptool` lines from USB.)
+ * What came over the screen's USB serial port, line by line. `esptool` lines are esptool-js
+ * reporting what the chip answered while flashing; `board` lines are the screen's own output at
+ * 115200 baud (ROM, bootloader and player logs) or over Wi-Fi (GET /log). `note` lines are the
+ * website's own remarks about the stream, such as a gap, and are labelled as such. Every `esptool`
+ * and `board` line was received.
  */
-export type LogLine = { source: 'board' | 'note'; text: string }
+export type LogLine = { source: 'esptool' | 'board' | 'note'; text: string }
 
 export const MAX_LOG_LINES = 2000
 
@@ -25,7 +29,7 @@ export class LineBuffer {
 }
 
 /** What the website sent, to hold the screen's report up against. */
-export type Expected = { crc32: number; length: number }
+export type Expected = { board: BoardId | null; crc32: number; length: number }
 
 export type CheckStatus = 'ok' | 'bad' | 'waiting'
 export type Check = { id: string; label: string; status: CheckStatus; detail?: string }
@@ -44,7 +48,7 @@ function lastIndex(lines: string[], pattern: RegExp): number {
 }
 
 // The screen's report on the picture it stored (main.c and media.c), or on why there isn't one.
-const STORED = /(JPEG|GIF|Text design|Shot counter|Clock|Proximity|Forehead|Spin the Bottle), (\d+) bytes, CRC 0x([0-9a-f]{8}) OK/
+const STORED = /(JPEG|GIF|Text design|Shot counter|Clock|Proximity), (\d+) bytes, CRC 0x([0-9a-f]{8}) OK/
 const NO_PICTURE =
   /picture is damaged|picture header is damaged|stored picture not usable|no picture yet|picture is for a|picture not saved/
 
@@ -56,24 +60,6 @@ export function reportedPicture(log: LogLine[]): { crc32: number; length: number
     const match = line.text.match(STORED)
     if (match) return { crc32: parseInt(match[3]!, 16), length: Number(match[2]) }
     if (NO_PICTURE.test(line.text)) return 'none'
-  }
-  return null
-}
-
-const SHOTS_COUNT = /shots: count (\d+)/
-const SHOTS_ABSENT = /not showing the shot counter/
-
-/**
- * The shot counter's count, from the newest line about it (shots.c), or 'absent' when the screen
- * says it isn't showing one. Null if it hasn't said.
- */
-export function reportedShots(log: LogLine[]): number | 'absent' | null {
-  for (let i = log.length - 1; i >= 0; i--) {
-    const line = log[i]!
-    if (line.source !== 'board') continue
-    const match = line.text.match(SHOTS_COUNT)
-    if (match) return Number(match[1])
-    if (SHOTS_ABSENT.test(line.text)) return 'absent'
   }
   return null
 }
@@ -95,14 +81,19 @@ export function checkBoardLog(log: LogLine[], expected: Expected | null): Check[
       : { id: 'boot', label: 'Player started', status: 'waiting' },
   )
 
-  // Players before 1.14.0 add the button's GPIO to this line. The app has no board picker (that
-  // was for USB installs), so this says what the screen reports it was built for.
+  // Players before 1.14.0 add the button's GPIO to this line.
   const board = last(lines, /board ([a-z0-9]+-[a-z0-9]+): .*BLK GPIO (\d+)/)
-  checks.push(
-    board
-      ? { id: 'board', label: `Built for the ${board[1]} board`, status: 'ok', detail: `backlight on GPIO ${board[2]}` }
-      : { id: 'board', label: 'Board it was built for', status: 'waiting' },
-  )
+  if (!board) checks.push({ id: 'board', label: 'Built for your board', status: 'waiting' })
+  else {
+    const detail = `${board[1]}: backlight on GPIO ${board[2]}`
+    const matches = !expected?.board || board[1] === expected.board
+    checks.push({
+      id: 'board',
+      label: matches ? 'Built for your board' : `Built for ${board[1]}, not ${expected?.board}`,
+      status: matches ? 'ok' : 'bad',
+      detail,
+    })
+  }
 
   // A newer "picture" line wins over an older problem, and the other way round.
   const stored = STORED
@@ -173,77 +164,3 @@ export function checkBoardLog(log: LogLine[], expected: Expected | null): Check[
 }
 
 // ---- Wi-Fi ----
-
-/** ESP-IDF log tags that are about Wi-Fi: the driver, the player's network code and setup. */
-const WIFI_TAG = /^[IWE] \(\d+\) (?:wifi|wifi_init|phy_init|network|setup|esp_netif_handlers)[:\s]/
-
-export function isWifiLine(line: LogLine): boolean {
-  return line.source === 'note' || (line.source === 'board' && WIFI_TAG.test(line.text))
-}
-
-/**
- * What the screen would show about its Wi-Fi, worked out from its log, for when the screen itself
- * is dark. Keep the patterns in step with the ESP_LOG lines in firmware/main/network.c.
- */
-export type ScreenWifi = {
-  /** The setup hotspot, while it is on. */
-  hotspot: { name: string; url: string } | null
-  /** The home network it is joining or on. */
-  network: string | null
-  connected: boolean
-  url: string | null
-  localUrl: string | null
-  rssi: number | null
-  problem: string | null
-}
-
-export function screenWifi(log: LogLine[]): ScreenWifi | null {
-  let state: ScreenWifi | null = null
-  const fresh = (): ScreenWifi => ({
-    hotspot: null,
-    network: null,
-    connected: false,
-    url: null,
-    localUrl: null,
-    rssi: null,
-    problem: null,
-  })
-  for (const line of log) {
-    if (line.source !== 'board') continue
-    const text = line.text
-    let match: RegExpMatchArray | null
-    if (/^rst:0x|ESPER player \S+ on a/.test(text)) {
-      state = null // a restart: forget what the last run said
-    } else if ((match = text.match(/setup: hotspot on: join "(.+)" \(no password\), then open (http:\/\/\S+)/))) {
-      state = { ...(state ?? fresh()), hotspot: { name: match[1]!, url: match[2]! } }
-    } else if (/setup: hotspot off/.test(text)) {
-      state = { ...(state ?? fresh()), hotspot: null }
-    } else if (/setup: no Wi-Fi saved yet/.test(text)) {
-      state = { ...(state ?? fresh()), problem: 'No Wi-Fi saved yet.' }
-    } else if ((match = text.match(/network: joining (?:saved Wi-Fi )?"(.+)"/))) {
-      state = { ...(state ?? fresh()), network: match[1]!, connected: false, problem: null }
-    } else if ((match = text.match(/network: couldn't join "(.+?)"(?:: (.+))?$/))) {
-      // The reason comes from the router (reason_words in network.c).
-      const why = match[2] ?? 'check the name and password (2.4 GHz only)'
-      state = { ...(state ?? fresh()), network: match[1]!, connected: false, problem: `Couldn't join “${match[1]}”: ${why}.` }
-    } else if (/setup: can't reach the saved Wi-Fi/.test(text)) {
-      state = { ...(state ?? fresh()), problem: "Can't reach the saved Wi-Fi." }
-    } else if ((match = text.match(/wifi:connected with (.+?), aid/))) {
-      state = { ...(state ?? fresh()), network: match[1]!, problem: null }
-    } else if ((match = text.match(/wifi:security: .*rssi: (-?\d+)/))) {
-      state = { ...(state ?? fresh()), rssi: Number(match[1]) }
-    } else if ((match = text.match(/network: on Wi-Fi at (http:\/\/\S+) \(also (http:\/\/\S+)\)/))) {
-      state = { ...(state ?? fresh()), connected: true, url: match[1]!, localUrl: match[2]!, problem: null }
-    } else if (/wifi:state: run -> init/.test(text)) {
-      state = { ...(state ?? fresh()), connected: false, problem: 'Dropped off the Wi-Fi; trying again.' }
-    }
-  }
-  return state
-}
-
-/** Plain words for a signal level. */
-export function signalWords(rssi: number): string {
-  if (rssi >= -60) return 'strong'
-  if (rssi >= -70) return 'fair'
-  return 'weak'
-}

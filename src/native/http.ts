@@ -38,6 +38,8 @@ export type ScreenRequest = {
   timeoutMs?: number
   /** Upload progress, for pictures. */
   onProgress?: (sent: number, total: number) => void
+  /** Leave it out of the app log when it works (the screen's log, read every fraction of a second). Failures are always logged. */
+  quiet?: boolean
 }
 
 export function header(response: ScreenResponse, name: string): string | null {
@@ -119,6 +121,7 @@ export async function screenRequest(request: ScreenRequest): Promise<ScreenRespo
     const response = await (IN_APP ? native(request) : browser(request))
     const sent = response.bytesSent ? `sent ${size(response.bytesSent)}, ` : ''
     const via = response.resolved ? ` · ${new URL(request.url).hostname} = ${response.resolved}` : ''
+    if (request.quiet && response.status < 400) return response
     addAppLog(
       'http',
       `${method} ${request.url} → ${response.status} ${response.statusText} · ${sent}got ${size(response.bytesReceived)} · ${response.elapsedMs} ms${via}`,

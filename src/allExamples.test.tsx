@@ -17,6 +17,7 @@ import { examples } from './examples.ts'
 import { assetIdentity } from './flash/onScreen.ts'
 import { showExample } from './preview.ts'
 import { screenFor } from './screens.ts'
+import { pageLoaded } from './pageLoaded.ts'
 
 function asset(name: string) {
   return join(process.cwd(), 'public', 'examples', name)
@@ -54,6 +55,7 @@ async function mountApp() {
   await act(async () => {
     root?.render(<App />)
   })
+  await pageLoaded()
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
@@ -80,10 +82,13 @@ function row(container: ParentNode, title: string) {
 }
 
 describe('example picker', () => {
-  it('lists the callout, with its copy (the clock needs USB for its time, so the app leaves it out)', () => {
-    expect(examples.map((example) => [example.title, example.kind])).toEqual([['Callout', 'callout']])
+  it('lists the clock and the callout, in that order, with their copy', () => {
+    expect(examples.map((example) => [example.title, example.kind])).toEqual([
+      ['Digital clock', 'clock'],
+      ['Callout', 'callout'],
+    ])
     const html = renderToStaticMarkup(<ExamplesSection selectedId={null} statusFor={() => null} onSelect={() => {}} />)
-    expect(html.match(/role="radio"/g)).toHaveLength(1)
+    expect(html.match(/role="radio"/g)).toHaveLength(2)
     expect(html.match(/tabindex="0"/g)).toHaveLength(1)
     expect(html).not.toMatch(FORBIDDEN)
     for (const example of examples) {
@@ -97,7 +102,10 @@ describe('example picker', () => {
   it('shows each example straight away, drawn to the screen', async () => {
     const runs: Array<{ id: string | null; state: ViewportState }> = []
     for (const example of examples) await showExample(example.id, null, (id, state) => runs.push({ id, state }))
-    expect(runs).toEqual([{ id: 'callout', state: { status: 'layout', layout: 'callout' } }])
+    expect(runs).toEqual([
+      { id: 'digital-clock', state: { status: 'layout', layout: 'clock' } },
+      { id: 'callout', state: { status: 'layout', layout: 'callout' } },
+    ])
   })
 })
 
@@ -146,6 +154,7 @@ describe('Callout', () => {
     expect(calloutText()).toEqual(CALLOUT_DEFAULT)
     const before = assetIdentity({ kind: 'example', id: 'callout' }, null)
     expect(before?.version).toBe(calloutVersion())
+    expect(assetIdentity({ kind: 'example', id: 'digital-clock' }, null)?.version).toBe('')
   })
 })
 
@@ -180,21 +189,23 @@ describe('examples on the page', () => {
     expect(calloutText()).toEqual({ name: 'Ashley', description: 'Bar manager. Birthdays are on me.' })
     expect(JSON.parse(localStorage.getItem('kybernetics:callout')!)).toEqual(calloutText())
     expect(container.querySelector('.viewport canvas')?.getAttribute('aria-label')).toBe('Callout: Ashley. Bar manager. Birthdays are on me.')
+    await click(row(container, 'Digital clock'))
+    expect(container.querySelector('.callout-fields')).toBeNull()
   })
 
-  it('keeps the arrow keys on the one row and selects with Enter', async () => {
+  it('moves between rows with the arrow keys and selects with Enter', async () => {
     const container = await mountApp()
     const rows = [...container.querySelectorAll<HTMLElement>('[role="radio"].example-row')]
     rows[0]?.focus()
     await act(async () => {
       rows[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     })
-    expect(document.activeElement).toBe(rows[0])
+    expect(document.activeElement).toBe(rows[1])
     await act(async () => {
-      rows[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      rows[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
-    expect(rows[0]?.getAttribute('aria-checked')).toBe('true')
+    expect(rows[1]?.getAttribute('aria-checked')).toBe('true')
     expect(container.querySelector('.viewport canvas[aria-label^="Callout"]')).toBeTruthy()
   })
 

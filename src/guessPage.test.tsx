@@ -4,25 +4,38 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import App from './App.tsx'
+import { BOARD_STORAGE_KEY } from './boards.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import { readMediaHeader } from './flash/mediaImage.ts'
-import { setFlashDriver } from './flash/useFlash.ts'
-import { fakeWifiScreen, knowTestScreen } from './testWifiScreen.ts'
+import { fakeScreenWifi } from './flash/fakeScreenWifi.ts'
+import { setScreenWifi } from './flash/screenWifi.ts'
 import { MEDIA_HEADER_BYTES } from './flashLayout.ts'
 import { deckName, deckWord, parseGuess } from './guess/guessCore.ts'
+import { pageLoaded } from './pageLoaded.ts'
+
 
 let root: Root | null = null
-let screen: ReturnType<typeof fakeWifiScreen>
+let written: Uint8Array | null
+
+/** A screen connected over its own Wi-Fi that keeps what it's sent. */
+function fakeScreen() {
+  const fake = fakeScreenWifi()
+  const screen = fake.screen as unknown as { sendMedia: (image: Uint8Array, onProgress: (fraction: number) => void) => Promise<void> }
+  screen.sendMedia = async (image, onProgress) => {
+    written = image
+    onProgress(1)
+  }
+}
 
 beforeEach(() => {
   document.body.innerHTML = ''
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
-  knowTestScreen()
+  localStorage.setItem(BOARD_STORAGE_KEY, 'devkit-30')
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.history.replaceState(null, '', '/forehead')
-  screen = fakeWifiScreen()
-  setFlashDriver(screen.driver)
+  written = null
+  fakeScreen()
 })
 
 afterEach(() => {
@@ -31,7 +44,7 @@ afterEach(() => {
     root = null
   }
   window.history.replaceState(null, '', '/pictures')
-  setFlashDriver()
+  setScreenWifi(null)
 })
 
 async function settle(ms = 40) {
@@ -45,6 +58,7 @@ async function mount() {
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root?.render(<App />))
+  await pageLoaded()
   await settle()
   return container
 }
@@ -114,9 +128,9 @@ describe('Forehead page', () => {
     expect(document.body.textContent).toContain('2 decks, 48 words, 90 s a round, held with its pins on the left')
 
     await click(button(FLASH_COPY.sendWifi), 200)
-    expect(screen.last()).not.toBeNull()
-    expect(readMediaHeader(screen.last()!)?.kind).toBe('guess')
-    const index = parseGuess(screen.last()!.subarray(MEDIA_HEADER_BYTES))!
+    expect(written).not.toBeNull()
+    expect(readMediaHeader(written!)?.kind).toBe('guess')
+    const index = parseGuess(written!.subarray(MEDIA_HEADER_BYTES))!
     expect([index.decks, index.seconds, index.turn]).toEqual([2, 90, 3])
     expect([deckName(index, 0), deckName(index, 1)]).toEqual(['ANIMALS', 'OUR CAFE'])
     expect([0, 1, 2, 3].map((k) => deckWord(index, 1, k))).toEqual(["SENOR PEPE'S", 'THE BEACH', 'LOST PASSPORT', 'SUNBURN'])

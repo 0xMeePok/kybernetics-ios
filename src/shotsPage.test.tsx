@@ -4,25 +4,42 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
+import { BOARD_STORAGE_KEY } from './boards.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import { readMediaHeader } from './flash/mediaImage.ts'
-import { setFlashDriver } from './flash/useFlash.ts'
-import { fakeWifiScreen, knowTestScreen } from './testWifiScreen.ts'
+import { fakeScreenWifi } from './flash/fakeScreenWifi.ts'
+import { setScreenWifi } from './flash/screenWifi.ts'
 import { MEDIA_HEADER_BYTES } from './flashLayout.ts'
 import { parseShots } from './shots/shotsCore.ts'
+import { pageLoaded } from './pageLoaded.ts'
+
 
 let root: Root | null = null
-let screen: ReturnType<typeof fakeWifiScreen>
+let sent: string[]
+let written: Uint8Array | null
+let screenSays: ((text: string) => void) | null
+
+/** A screen connected over its own Wi-Fi that keeps what it's sent, and can log lines of its own. */
+function fakeScreen() {
+  const fake = fakeScreenWifi()
+  const screen = fake.screen as unknown as { sendMedia: (image: Uint8Array, onProgress: (fraction: number) => void) => Promise<void> }
+  screen.sendMedia = async (image, onProgress) => {
+    written = image
+    onProgress(1)
+  }
+  sent = fake.lines
+  screenSays = (text) => text.split(/\r?\n/).filter(Boolean).forEach(fake.say)
+}
 
 beforeEach(() => {
   document.body.innerHTML = ''
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
-  knowTestScreen()
+  localStorage.setItem(BOARD_STORAGE_KEY, 'devkit-30')
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.history.replaceState(null, '', '/shots')
-  screen = fakeWifiScreen()
-  setFlashDriver(screen.driver)
+  written = null
+  fakeScreen()
 })
 
 afterEach(() => {
@@ -31,7 +48,7 @@ afterEach(() => {
     root = null
   }
   window.history.replaceState(null, '', '/pictures')
-  setFlashDriver()
+  setScreenWifi(null)
   vi.unstubAllEnvs()
 })
 
@@ -46,6 +63,7 @@ async function mount() {
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root?.render(<App />))
+  await pageLoaded()
   await settle()
   return container
 }
@@ -152,9 +170,9 @@ describe('Shots page', () => {
     expect(document.body.textContent).toContain('tequila, sideways ↺, on your forehead, starting from 5')
     await click(button(FLASH_COPY.sendWifi))
     await settle(80)
-    expect(screen.last()).not.toBeNull()
-    expect(readMediaHeader(screen.last()!)?.kind).toBe('shots')
-    expect(parseShots(screen.last()!.subarray(MEDIA_HEADER_BYTES))).toEqual({ count: 5, drink: 1, turn: 1, place: 1 })
+    expect(written).not.toBeNull()
+    expect(readMediaHeader(written!)?.kind).toBe('shots')
+    expect(parseShots(written!.subarray(MEDIA_HEADER_BYTES))).toEqual({ count: 5, drink: 1, turn: 1, place: 1 })
     expect(JSON.parse(localStorage.getItem('kybernetics:shots-look')!)).toEqual({ drink: 1, turn: 1, place: 1 })
   })
 
@@ -175,43 +193,42 @@ describe('Shots page', () => {
     // Nothing stands on a table or a cup any more.
     expect(document.body.textContent).not.toMatch(/standing up|on your cup/i)
     expect(options.every((option) => option.querySelector('canvas.placement-option__art'))).toBe(true)
-    // Nothing about a tilt switch any more: only the gyro board.
+    // Nothing about a tilt switch, nor how to wire the gyro board.
     expect(document.body.textContent).not.toMatch(/tilt switch/i)
-    expect(document.body.textContent).toContain('The gyro board')
+    expect(document.body.textContent).not.toContain('The gyro board')
   })
 
-  it('follows the tips the screen counts, read from its log over Wi-Fi', async () => {
+  it('changes the count on a connected screen, and follows the tips it counts', async () => {
     await mount()
-    expect(document.body.textContent).toContain('Tips on your screen show up here, read from its log over Wi-Fi.')
+    expect(document.body.textContent).toContain('Connected: the count changes on your screen too.')
 
-    // The screen counts a real tip: the page follows.
-    screen.says('I (5120) shots: count 7 (tipped to the right)\r\n')
-    await settle(1300)
+    await click(button('+1'))
+    expect(sent).toEqual(['shots 1'])
+
+    // The screen counts a real tip: the page follows, and doesn't send it back.
+    await act(async () => screenSays!('I (5120) shots: count 7 (tipped to the right)\r\n'))
+    await settle()
     expect(shown()).toBe('7')
+    expect(sent).toEqual(['shots 1'])
 
-    // And shows what the screen says it shows.
-    screen.says('I (5300) shots: drink cocktail, turn 2, place left\r\n')
-    await settle(1300)
+    // The drink, the way up and the placement go live too, and the page follows what the screen says it shows.
+    await click(radio('cognac'))
+    await click(radio('270'))
+    await click(radio('right'))
+    expect(sent).toEqual(['shots 1', 'shots drink 2', 'shots turn 3', 'shots place 3'])
+    await act(async () => screenSays!('I (5300) shots: drink cocktail, turn 2, place left\r\n'))
+    await settle()
     expect(radio('cocktail').checked).toBe(true)
     expect(radio('180').checked).toBe(true)
     expect(radio('left').checked).toBe(true)
+    expect(sent).toHaveLength(4)
     // Older firmware doesn't say where it goes: the page keeps what it had.
-    screen.says('I (5400) shots: drink beer, turn 2\r\n')
-    await settle(1300)
+    await act(async () => screenSays!('I (5400) shots: drink beer, turn 2\r\n'))
+    await settle()
     expect(radio('left').checked).toBe(true)
 
-    screen.says('W (6000) shots: not showing the shot counter: send it from the Shots page first\r\n')
-    await settle(1300)
+    await act(async () => screenSays!('W (6000) shots: not showing the shot counter: send it from the Shots page first\r\n'))
+    await settle()
     expect(document.body.textContent).toContain('isn’t showing the shot counter yet')
-  }, 12000)
-
-  it('says when the screen’s player is too old for the shot counter', async () => {
-    screen = fakeWifiScreen('1.4.0')
-    setFlashDriver(screen.driver)
-    await mount()
-    await click(button(FLASH_COPY.sendWifi))
-    await settle(80)
-    expect(screen.last()).toBeNull()
-    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/player \(1\.4\.0\) is too old for the shot counter: it needs 1\.7\.0/)
   })
 })

@@ -4,6 +4,9 @@ import { BUILT_IN_PROMPTS } from '../../bottle/decks.ts'
 import { bottleChoose, bottleImage, bottlePhase, bottleSpin, bottleTick, newBottle, packBottle, parseBottle, BOTTLE_H, BOTTLE_NO_READING, BOTTLE_W } from '../../bottle/bottleCore.ts'
 import { BUILT_IN_DECKS } from '../../guess/decks.ts'
 import { guessImage, guessTick, newGuess, packGuess, parseGuess, GUESS_H, GUESS_W } from '../../guess/guessCore.ts'
+import { nearImageData, nearZoneFor, NEAR_H, NEAR_W, type NearView, type Zone } from '../../near/nearCore.ts'
+import { castFrame, CAST_H, CAST_W } from '../../link/castArt.ts'
+import { nearArtFrame, NEAR_ART_H, NEAR_ART_W } from '../../near/nearArt.ts'
 import { navigate, pathFor, type PageId } from '../../route.ts'
 import { SCREEN } from '../../screens.ts'
 import { readCount, readLook } from '../../shots/saved.ts'
@@ -15,6 +18,7 @@ import { loadFont } from '../../text/fonts.ts'
 import { buildScene } from '../../text/render.ts'
 import { listUploads } from '../../uploadsDb.ts'
 import CalloutPreview from '../CalloutPreview.tsx'
+import ClockPreview from '../ClockPreview.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
 import DesignPreview from '../text/DesignPreview.tsx'
@@ -25,26 +29,30 @@ import './home-page.css'
 type Size = { width: number; height: number }
 const TALL: Size = { width: SCREEN.width, height: SCREEN.height }
 
-type SlideId = 'pictures' | 'text' | 'callout' | 'shots' | 'forehead' | 'bottle'
+type SlideId = 'clock' | 'pictures' | 'text' | 'callout' | 'shots' | 'forehead' | 'bottle' | 'proximity'
 type Slide = { id: SlideId; name: string; showing: string; page: PageId; ms: number }
 
 /** Everything the screen can do, one after another. Each draws the way the screen does. */
 const SLIDES: readonly Slide[] = [
+  { id: 'clock', name: 'Digital clock', showing: 'the time, ticking', page: 'screens', ms: 5000 },
   { id: 'pictures', name: 'Your picture', showing: 'a picture or GIF of your own', page: 'pictures', ms: 5000 },
   { id: 'text', name: 'Sign', showing: 'a sign that scrolls', page: 'text', ms: 6000 },
   { id: 'callout', name: 'Callout', showing: 'your name and a QR code', page: 'screens', ms: 5000 },
   { id: 'shots', name: 'Shot counter', showing: 'shots, sloshing with each tip', page: 'shots', ms: 6000 },
   { id: 'forehead', name: 'Forehead', showing: 'a word for your friends to describe', page: 'forehead', ms: 9000 },
   { id: 'bottle', name: 'Spin the Bottle', showing: 'a bottle to spin, then truth or dare', page: 'bottle', ms: 10000 },
+  { id: 'proximity', name: 'Proximity', showing: 'how near your friends are', page: 'proximity', ms: 6000 },
 ]
 
-const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId }[] = [
+const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId | 'boards' | 'nearby' }[] = [
   { page: 'pictures', shows: 'pictures', tag: 'Show', title: 'Pictures', body: 'Your own picture or GIF, cropped to fit.' },
-  { page: 'screens', shows: 'callout', tag: 'Show', title: 'Screens', body: 'A callout with your name and a QR code.' },
+  { page: 'screens', shows: 'callout', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
   { page: 'text', shows: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
   { page: 'shots', shows: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
   { page: 'forehead', shows: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
   { page: 'bottle', shows: 'bottle', tag: 'Play', title: 'Spin the Bottle', body: 'Twist it to spin, then truth or dare, family or 18+.' },
+  { page: 'boards', shows: 'boards', tag: 'Link', title: 'Boards', body: 'Run several screens on one Wi-Fi network.' },
+  { page: 'proximity', shows: 'nearby', tag: 'Link', title: 'Proximity', body: 'How near other linked Kybernetics are.' },
 ]
 
 function go(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
@@ -140,6 +148,30 @@ function BottleScreen() {
   return <canvas ref={ref} width={BOTTLE_W} height={BOTTLE_H} role="img" aria-label="Spin the Bottle, spinning" />
 }
 
+function ProximityScreen() {
+  const zone = useRef<Zone>('room')
+  const ref = useScreenCanvas((ctx, t, image) => {
+    // Sam walks over from across the room, then back.
+    const k = (t % 8000) / 8000
+    const cm = Math.round(700 - 600 * Math.sin(Math.PI * k))
+    zone.current = nearZoneFor(cm, zone.current)
+    const view: NearView = {
+      own: 'Your board',
+      pairing: false,
+      items: [
+        { name: 'Bar left', zone: 'here', cm: 25 },
+        { name: 'Sam', zone: zone.current, cm },
+        { name: 'Door', zone: 'close', cm: 160 },
+        { name: 'Patio', zone: 'far20', cm: 2500 },
+        { name: 'Kitchen', zone: 'away', cm: 0 },
+      ],
+    }
+    image.current = nearImageData(view, image.current)
+    ctx.putImageData(image.current, 0, 0)
+  }, 200)
+  return <canvas ref={ref} width={NEAR_W} height={NEAR_H} role="img" aria-label="Proximity: how near your boards are" />
+}
+
 /** Your newest upload, or a place for one. */
 function PictureScreen({ size }: { size: Size }) {
   const [url, setUrl] = useState<string | null>(null)
@@ -213,19 +245,21 @@ function usable(design: Design | undefined): Design | null {
 
 function sizeOf(id: SlideId, turn: number, sign: Size): Size {
   if (id === 'text') return sign
-  if (id === 'callout') return turnedSize(TALL, turn)
+  if (id === 'clock' || id === 'callout') return turnedSize(TALL, turn)
   if (id === 'forehead') return { width: GUESS_W, height: GUESS_H }
   if (id === 'shots') return turnedSize(TALL, readLook().turn)
   return TALL
 }
 
 function SlideScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSignSize: (size: Size) => void }) {
+  if (id === 'clock') return <ClockPreview width={size.width} height={size.height} />
   if (id === 'callout') return <CalloutPreview width={size.width} height={size.height} />
   if (id === 'pictures') return <PictureScreen size={size} />
   if (id === 'text') return <SignScreen onSize={onSignSize} />
   if (id === 'shots') return <ShotsScreen wide={size.width > size.height} />
   if (id === 'forehead') return <ForeheadScreen />
-  return <BottleScreen />
+  if (id === 'bottle') return <BottleScreen />
+  return <ProximityScreen />
 }
 
 /**
@@ -433,14 +467,28 @@ function SmallScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSign
   )
 }
 
+/** A wide pixel-art scene, drawn a frame at a time, as wide as the card. */
+function PixelScene({ width, height, frame, label }: { width: number; height: number; frame: (tMs: number, out: Uint8ClampedArray<ArrayBuffer>) => unknown; label: string }) {
+  const ref = useScreenCanvas((ctx, t, image) => {
+    image.current ??= new ImageData(width, height)
+    frame(t, image.current.data)
+    ctx.putImageData(image.current, 0, 0)
+  }, 50)
+  return <canvas ref={ref} className="home-thumb__scene" width={width} height={height} role="img" aria-label={label} />
+}
+
 /** What the card's page puts on the screen, playing while the card is in view. */
-function CardPreview({ shows, turn }: { shows: SlideId; turn: number }) {
+function CardPreview({ shows, turn }: { shows: SlideId | 'boards' | 'nearby'; turn: number }) {
   const [ref, seen] = useOnScreen<HTMLSpanElement>()
   const [sign, setSign] = useState<Size>(() => designSize((usable(readDraft()?.design) ?? newDesign(TALL)).orientation, TALL))
   const onSignSize = useCallback((next: Size) => setSign((now) => (now.width === next.width && now.height === next.height ? now : next)), [])
   return (
     <span ref={ref} className="home-thumb" aria-hidden="true">
-      {!seen ? null : (
+      {!seen ? null : shows === 'boards' ? (
+        <PixelScene width={CAST_W} height={CAST_H} frame={castFrame} label="One board sending a picture to the others by radio" />
+      ) : shows === 'nearby' ? (
+        <PixelScene width={NEAR_ART_W} height={NEAR_ART_H} frame={nearArtFrame} label="Linked boards drifting nearer and further" />
+      ) : (
         <SmallScreen key={`${shows}:${turn}`} id={shows} size={sizeOf(shows, turn, sign)} onSignSize={onSignSize} />
       )}
     </span>
@@ -535,9 +583,7 @@ export default function HomePage() {
         <section className="home-section" aria-labelledby="home-what">
           <div className="home-section__head">
             <h2 id="home-what">What goes on it</h2>
-            <span className="home-section__meta">
-              {CARDS.length} things · {[...new Set(CARDS.map((card) => card.tag.toLowerCase()))].join(' / ')}
-            </span>
+            <span className="home-section__meta">{CARDS.length} things · show / play / link</span>
           </div>
           <ul className="home-cards">
             {CARDS.map((card) => (

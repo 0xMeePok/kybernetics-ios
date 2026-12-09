@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { startTransition, useCallback, useEffect, useState } from 'react'
 
 /** The site's pages, each at its own address. */
 export const PAGES = [
@@ -9,23 +9,21 @@ export const PAGES = [
   { id: 'shots', path: '/shots', label: 'Shots' },
   { id: 'forehead', path: '/forehead', label: 'Forehead' },
   { id: 'bottle', path: '/bottle', label: 'Bottle' },
-  // The app's own pages, where the website has Boards and Proximity (Link needs USB).
-  { id: 'screen', path: '/screen', label: 'Screen' },
-  { id: 'setup', path: '/setup', label: 'Setup' },
+  { id: 'boards', path: '/boards', label: 'Boards' },
+  { id: 'proximity', path: '/proximity', label: 'Proximity' },
+  { id: 'update', path: '/update', label: 'Update' },
+  // The app's own: the screen's log and the app's, where the website shows its serial panel.
   { id: 'logs', path: '/logs', label: 'Logs' },
 ] as const
 
 export type PageId = (typeof PAGES)[number]['id']
 
-/**
- * The dock's four sections, as on ashleychung.xyz; each page belongs to one. In the app, link is
- * about reaching your screen over Wi-Fi: finding it, setting up its Wi-Fi, and its logs.
- */
+/** The dock's four sections, as on ashleychung.xyz; each page belongs to one. The app adds Logs to link. */
 export const SECTIONS = [
   { id: 'index', label: 'index', title: 'Home', pages: ['home'] },
   { id: 'show', label: 'show', title: 'Show', pages: ['pictures', 'screens', 'text'] },
   { id: 'play', label: 'play', title: 'Play', pages: ['shots', 'forehead', 'bottle'] },
-  { id: 'link', label: 'link', title: 'Link', pages: ['screen', 'setup', 'logs'] },
+  { id: 'link', label: 'link', title: 'Link', pages: ['boards', 'proximity', 'update', 'logs'] },
 ] as const satisfies readonly { id: string; label: string; title: string; pages: readonly PageId[] }[]
 
 export type Section = (typeof SECTIONS)[number]
@@ -38,9 +36,12 @@ export function labelOf(id: PageId): string {
   return PAGES.find((page) => page.id === id)?.label ?? ''
 }
 
+/** Pages that moved: their old addresses open where they went. */
+const MOVED: Record<string, PageId> = { '/wifi': 'boards', '/screen': 'boards', '/setup': 'boards' }
+
 export function pageFromPath(pathname: string): PageId {
   const path = pathname.replace(/\/+$/, '') || '/'
-  return PAGES.find((page) => page.path === path)?.id ?? 'home'
+  return PAGES.find((page) => page.path === path)?.id ?? MOVED[path] ?? 'home'
 }
 
 export function pathFor(id: PageId): string {
@@ -63,7 +64,8 @@ export function usePage(): PageId {
   const read = useCallback(() => (typeof window === 'undefined' ? 'home' : pageFromPath(window.location.pathname)), [])
   const [page, setPage] = useState(read)
   useEffect(() => {
-    const update = () => setPage(read())
+    // A transition: the page showing stays up while the next one's code downloads.
+    const update = () => startTransition(() => setPage(read()))
     listeners.add(update)
     window.addEventListener('popstate', update)
     return () => {

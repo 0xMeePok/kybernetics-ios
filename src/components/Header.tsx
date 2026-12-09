@@ -5,16 +5,15 @@ import ThemeToggle from './ThemeToggle.tsx'
 const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   home: {
     tagline: 'Make this keychain an accessory that benefits, aids and adds fun.',
-    subtitle: 'Pictures, signs, games and more on a little screen.',
+    subtitle: 'Pictures, a clock, signs, games and more on a little screen.',
   },
   pictures: {
     tagline: 'See how your own pictures and GIFs will look on your screen.',
     subtitle: 'Upload one, crop it to fit your screen, then put it on with one click.',
   },
   screens: {
-    // The website also offers its digital clock here; the app leaves it out (examples.ts).
-    tagline: 'A ready-made screen: a callout with your name.',
-    subtitle: 'Fill it in, then put it on your screen with one click.',
+    tagline: 'Ready-made screens: a clock, or a callout with your name.',
+    subtitle: 'Pick one, fill it in, then put it on your screen with one click.',
   },
   text: {
     tagline: 'Make a sign: scrolling, neon or LED text, with pictures if you like.',
@@ -32,17 +31,21 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     tagline: 'Spin the Bottle, with truth or dare.',
     subtitle: 'Lay the screen on the table and give it a twist, or spin it from here. Cut the table into a slice for each player, and whoever it points to picks truth or dare. Family-friendly or 18+ lists.',
   },
-  screen: {
-    tagline: 'Find your screen on your Wi-Fi.',
-    subtitle: 'Bonjour lists the screens near you, or type its name or address. Every send goes over Wi-Fi: this app has no USB.',
+  proximity: {
+    tagline: 'See how near other linked Kybernetics are.',
+    subtitle: 'Pair boards once by holding them together. After that each one shows how far the others are, by radio, wherever they go.',
   },
-  setup: {
-    tagline: 'Set up a screen’s Wi-Fi from its own hotspot.',
-    subtitle: 'Join its ESPER Wi-Fi, then pick your home Wi-Fi here.',
+  boards: {
+    tagline: 'Run several screens on one network.',
+    subtitle: 'Put every screen on one Wi-Fi network, your phone’s hotspot or your home Wi-Fi. Find them all from here, then choose what each one shows.',
+  },
+  update: {
+    tagline: 'Get the newest version on your screen.',
+    subtitle: 'Over your screen’s own Wi-Fi, with no cable. A short guide shows you each step.',
   },
   logs: {
     tagline: 'Your screen’s log, and this app’s.',
-    subtitle: 'Every request, Bonjour and Wi-Fi change. Copy, export or share them.',
+    subtitle: 'Everything your screen says while it’s connected, and every request this app makes. Copy, export or share them.',
   },
 }
 

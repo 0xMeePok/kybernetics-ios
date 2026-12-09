@@ -16,7 +16,7 @@ export default function TryYourOwnSection({ onBrowse }: TryYourOwnSectionProps) 
           Upload a picture or animation
         </button>
         <p id="upload-helper" className="helper">
-          JPEG, PNG, WebP, or GIF. It stays in your browser.
+          JPEG, PNG, WebP, or GIF. It stays on this device.
         </p>
       </div>
     </section>

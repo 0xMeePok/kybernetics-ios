@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import encodeJpeg, { init as initJpeg } from '@jsquash/jpeg/encode.js'
 import { applyPalette, GIFEncoder, quantize } from 'gifenc'
@@ -22,6 +22,7 @@ import { BACKGROUND, cropKey, flatten, targetSize, transformFrame, type Frame } 
 import { compressGif, gifFrames, playbackDelay } from './gif.ts'
 import { compressStill, DEVICE_JPEG_OPTIONS } from './still.ts'
 import { STRENGTHS } from './strengths.ts'
+import { FIRMWARE, HAS_FIRMWARE } from '../testFirmware.ts'
 
 /** A landscape size, to check the transforms both ways round. */
 const wide = { width: 320, height: 240 }
@@ -78,7 +79,7 @@ function readGif(bytes: Uint8Array) {
 }
 
 function readCsv(name: string) {
-  const csv = readFileSync(join(process.cwd(), 'firmware', name), 'utf8')
+  const csv = readFileSync(join(FIRMWARE, name), 'utf8')
   return csv
     .split('\n')
     .filter((line) => line.trim() && !line.startsWith('#'))
@@ -122,8 +123,7 @@ describe('flash layout (ASH-33)', () => {
     expect(partition(FACTORY_LAYOUT, 'otadata').size).toBe(0x2000)
   })
 
-  // The firmware lives in the website repo (kybernetics); this app repo has no firmware/.
-  it.skipIf(!existsSync(join(process.cwd(), 'firmware')))('matches the partition tables in firmware/', () => {
+  it.skipIf(!HAS_FIRMWARE)('matches the partition tables in firmware/', () => {
     expect(readCsv('partitions.media.csv')).toEqual(PLAYER_LAYOUT.partitions)
     expect(readCsv('partitions.factory.csv')).toEqual(FACTORY_LAYOUT.partitions)
   })
