@@ -146,7 +146,7 @@ export default function MyUploadsSection({
         My uploads
       </h2>
       <div className="uploads-body">
-        <p className="helper">Saved on this device only. Clearing your browser data removes them.</p>
+        <p className="helper">Saved on this device only. Deleting the app removes them.</p>
         {phase === 'unavailable' ? <p className="upload-banner">{UNAVAILABLE_MESSAGE}</p> : null}
         {saveError ? <p className="upload-error">{saveError}</p> : null}
         {phase === 'loading' ? (

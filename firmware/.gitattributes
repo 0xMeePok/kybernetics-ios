@@ -1,3 +1,0 @@
-# Flash images: never touch their bytes (ota_data_initial.bin is all 0xFF, with no zero byte for git
-# to tell it from text).
-*.bin binary

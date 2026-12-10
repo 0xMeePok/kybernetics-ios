@@ -38,7 +38,7 @@ export default function DesignLibrary({ designs, unavailable, currentId, onScree
           New design
         </button>
       </div>
-      {unavailable ? <p className="helper">This browser can't keep designs (private browsing?), so they last until the page closes.</p> : null}
+      {unavailable ? <p className="helper">This app can't keep designs right now, so they last until it closes.</p> : null}
       {designs === null ? <p className="helper">Loading…</p> : null}
       {designs?.length === 0 && !unavailable ? <p className="helper">Saved designs show here, ready to change again.</p> : null}
       {designs?.length ? (

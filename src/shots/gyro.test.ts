@@ -4,15 +4,15 @@
  * run on this computer: how far a reading is tipped from upright, and which side of the picture
  * it says is lower for each way the screen can stand. Skipped where there is no C compiler.
  */
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { CAN_BUILD_FIRMWARE, FIRMWARE } from '../testFirmware.ts'
 
-const firmware = join(process.cwd(), 'firmware')
-// The firmware's C lives in the website repo (kybernetics); this app repo has no firmware/.
-const hasCompiler = spawnSync('cc', ['--version']).status === 0 && existsSync(join(process.cwd(), 'firmware', 'main'))
+const firmware = FIRMWARE
+const hasCompiler = CAN_BUILD_FIRMWARE
 const host = join(mkdtempSync(join(tmpdir(), 'esper-imu-')), 'imu_host')
 
 beforeAll(() => {

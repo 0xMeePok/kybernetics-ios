@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import type { UploadRecord } from './uploadsDb.ts'
+import { pageLoaded } from './pageLoaded.ts'
 
 // The uploads you saved, as the Pictures page keeps them.
 const uploads = vi.hoisted(() => ({ list: [] as UploadRecord[] }))
@@ -61,6 +62,7 @@ async function mount() {
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root?.render(<App />))
+  await pageLoaded()
   await settle()
   return container
 }
@@ -82,7 +84,7 @@ describe('Home page', () => {
     expect(container.querySelector('.home-hello')?.textContent).toBe('hello!')
     expect(container.querySelector('.home-benefits')?.textContent).toBe('benefits, aids and adds fun :3')
     expect(container.querySelector('.brand')?.textContent).toBe('Kybernetics')
-    expect(container.querySelector('.home-section__meta')?.textContent).toBe('6 things · show / play')
+    expect(container.querySelector('.home-section__meta')?.textContent).toBe('8 things · show / play / link')
     expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('index')
     expect([...container.querySelectorAll('.home-card')].map((card) => card.getAttribute('href'))).toEqual([
       '/pictures',
@@ -91,11 +93,18 @@ describe('Home page', () => {
       '/shots',
       '/forehead',
       '/bottle',
+      '/boards',
+      '/proximity',
     ])
 
-    // Each card plays its page's screen. (Boards and Proximity need Link over USB: not in the app.)
+    // Each card plays its page's screen; Boards and Proximity play wide pixel scenes instead.
     const cards = [...container.querySelectorAll('.home-card')]
-    expect(cards.every((card) => card.querySelector('.home-thumb .home-thumb__screen'))).toBe(true)
+    expect(cards.every((card) => card.querySelector('.home-thumb .home-thumb__screen, .home-thumb .home-thumb__scene'))).toBe(true)
+    expect(container.querySelector('.home-card[href="/boards"] .home-thumb__scene')?.getAttribute('aria-label')).toBe(
+      'One board sending a picture to the others by radio',
+    )
+    expect(container.querySelector('.home-card[href="/proximity"] .home-thumb__scene')?.getAttribute('width')).toBe('96')
+    expect(container.querySelector('.home-card[href="/proximity"]')?.textContent).toContain('How near other linked Kybernetics are.')
     // The Screens card shows the callout.
     expect(container.querySelector('.home-card[href="/screens"] .home-thumb [role="img"]')?.getAttribute('aria-label')).toMatch(/^Callout/)
     expect(container.textContent).not.toMatch(/1\.9|inch|ESP32/)
@@ -110,10 +119,14 @@ describe('Home page', () => {
     // Fake clocks that still move on their own, so waiting for the page to settle works.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const container = await mount()
-    // The app has no clock (it needs the time over USB), so it starts with your picture.
+    expect(showing(container)).toBe('clock')
+    expect(caption(container)).toEqual(['Digital clock', '170 × 320'])
+    expect(container.querySelector('.home-screen')?.getAttribute('href')).toBe('/screens')
+
+    await act(async () => {
+      vi.advanceTimersByTime(5000)
+    })
     expect(showing(container)).toBe('pictures')
-    expect(caption(container)).toEqual(['Your picture', 'on its side · 320 × 170'])
-    expect(container.querySelector('.home-screen')?.getAttribute('href')).toBe('/pictures')
     await act(async () => {
       vi.advanceTimersByTime(5000)
     })
@@ -131,8 +144,6 @@ describe('Home page', () => {
     const container = await mount()
     const frame = container.querySelector('.home-frame')!
     const wearable = () => container.querySelector<HTMLElement>('.home-wearable')!.style.transform
-    // Forehead hangs off the keychain (the app opens on your picture, in her hair).
-    await click(chip(container, 'forehead'))
     expect(frame.getAttribute('data-wear')).toBe('keychain')
     expect(frame.querySelectorAll('.home-chain g').length).toBeGreaterThan(150)
     expect(frame.querySelector('svg.home-ring')).not.toBeNull()
@@ -159,7 +170,7 @@ describe('Home page', () => {
     expect(caption(container)).toEqual(['Shot counter', 'on its side · 320 × 170'])
     expect(frame.querySelectorAll('canvas.home-person--guy')).toHaveLength(3)
     // Everything else hangs.
-    for (const other of ['forehead', 'bottle']) {
+    for (const other of ['clock', 'forehead', 'bottle', 'proximity']) {
       await click(chip(container, other))
       expect(frame.getAttribute('data-wear')).toBe('keychain')
     }
@@ -173,7 +184,7 @@ describe('Home page', () => {
     await act(async () => {
       vi.advanceTimersByTime(20000)
     })
-    expect(showing(container)).toBe('pictures')
+    expect(showing(container)).toBe('clock')
   })
 
   it('shows your newest upload on the pictures slide, or a place for one', async () => {
@@ -183,7 +194,7 @@ describe('Home page', () => {
     expect(container.querySelector('.home-screen__empty')?.textContent).toBe('Your pictureor GIF here')
 
     uploads.list = [{ id: 'a', name: 'koi.gif', type: 'image/gif', blob: new Blob(['gif'], { type: 'image/gif' }), createdAt: 1 }]
-    await click(chip(container, 'text'))
+    await click(chip(container, 'clock'))
     await click(chip(container, 'pictures'))
     await settle(100)
     expect(container.querySelector<HTMLImageElement>('.home-screen img')?.getAttribute('src')).toBe('blob:newest')

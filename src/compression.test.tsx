@@ -11,6 +11,7 @@ import { useCompression } from './compress/useCompression.ts'
 import { EDITOR_COPY } from './cropCopy.ts'
 import { mediaBudget } from './flashLayout.ts'
 import { useScreenContent } from './useScreenContent.ts'
+import { pageLoaded } from './pageLoaded.ts'
 
 const BUDGET = mediaBudget('1.9')
 
@@ -86,6 +87,8 @@ async function mount(node = <App />) {
   await act(async () => {
     root?.render(node)
   })
+  // The page's code loads on its own (pages.ts): wait for it, or a busy machine finds no page yet.
+  await pageLoaded()
   await settle()
   return container
 }

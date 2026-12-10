@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { FlashSource } from '../../flash/deviceAsset.ts'
 import { SHOTS_TYPE } from '../../flash/mediaImage.ts'
 import type { LogLine } from '../../flash/serialLog.ts'
@@ -23,6 +23,7 @@ import {
   type Turn,
 } from '../../shots/shotsCore.ts'
 import { ORIENTATION_CHOICES, type Orientation } from '../../text/design.ts'
+import { targetBoards, targetsSelf, useLinked, useSendTarget } from '../../link/linked.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
@@ -89,25 +90,62 @@ export default function ShotsPage() {
     },
     identity: () => ({ item: 'shots', version: '1' }),
   })
-  // Over Wi-Fi the page follows the screen's count from its log; a count, drink or way up set here
-  // reaches the screen with the next send. (The website's live USB commands, `shots N`, and its
-  // Link boards aren't in the app.)
-  const fromTarget = useCallback((text: string) => !NOTE.test(text), [])
+  const connected = flash.connected
+  const { sendLine, network } = flash
 
-  /** A new count from this page or from the screen: shown, and kept for the next send. */
-  const commit = useCallback((next: number) => {
-    setCount(next)
-    keepCount(next)
-  }, [])
+  // The count and look go to the boards the sends go to: this one, screens on your shared Wi-Fi network, or both.
+  const linked = useLinked()
+  const target = useSendTarget()
+  const others = useMemo(() => targetBoards(target, linked), [target, linked])
+  const self = targetsSelf(target, linked)
+  const toScreen = useCallback(
+    (line: string) => {
+      if (self) void sendLine(line)
+      if (!others) return
+      const through = network()
+      if (!through) return
+      void (async () => {
+        for (const board of others) await through.command(board.mac, line).catch(() => {})
+      })()
+    },
+    [self, others, sendLine, network],
+  )
+  /** Lines from the board the page follows: this one's own, or a linked one's passed on. */
+  const fromTarget = useCallback(
+    (text: string) => {
+      const note = text.match(NOTE)
+      if (note === null) return self
+      return others !== null && others.some((board) => board.mac === note[1])
+    },
+    [self, others],
+  )
 
-  /** Another drink, way up or placement: shown, and kept for the next send. */
-  const changeLook = useCallback((next: Look) => {
-    const s = shots.current!
-    setShotsLook(s, next.drink, next.turn)
-    place.current = next.place
-    setLook(next)
-    keepLook(next)
-  }, [])
+  /** A new count from this page: shown, kept, and sent to the screen if it's connected. */
+  const commit = useCallback(
+    (next: number, fromScreen = false) => {
+      setCount(next)
+      keepCount(next)
+      if (!fromScreen && connected) toScreen(`shots ${next}`)
+    },
+    [connected, toScreen],
+  )
+
+  /** Another drink, way up or placement: shown, kept, and sent to the screen if it's connected. */
+  const changeLook = useCallback(
+    (next: Look, fromScreen = false) => {
+      const s = shots.current!
+      const before = { drink: s.drink, turn: s.turn, place: place.current }
+      setShotsLook(s, next.drink, next.turn)
+      place.current = next.place
+      setLook(next)
+      keepLook(next)
+      if (fromScreen || !connected) return
+      if (next.drink !== before.drink) toScreen(`shots drink ${next.drink}`)
+      if (next.turn !== before.turn) toScreen(`shots turn ${next.turn}`)
+      if (next.place !== before.place) toScreen(`shots place ${next.place}`)
+    },
+    [connected, toScreen],
+  )
 
   function set(next: number) {
     const s = shots.current!
@@ -133,7 +171,7 @@ export default function ShotsPage() {
     const reported = Number(match[1])
     if (reported !== shots.current!.count) {
       setShotsCount(shots.current!, reported)
-      commit(reported)
+      commit(reported, true)
     }
   }, [flash.log, commit, fromTarget])
 
@@ -152,7 +190,7 @@ export default function ShotsPage() {
       place: (where < 0 ? place.current : where) as Place,
     }
     const s = shots.current!
-    if (next.drink !== s.drink || next.turn !== s.turn || next.place !== place.current) changeLook(next)
+    if (next.drink !== s.drink || next.turn !== s.turn || next.place !== place.current) changeLook(next, true)
   }, [flash.log, changeLook, fromTarget])
 
   // The preview plays at the screen's pace.
@@ -234,24 +272,19 @@ export default function ShotsPage() {
           <FlashPanel
             state={flash.state}
             blocked={null}
-            screenUrl={flash.device?.url ?? null}
             onStartWifi={flash.startWifi}
+            onStartLinked={flash.startLinked}
             onDismiss={flash.dismiss}
+            ownWifi={flash.ownWifi}
           />
           <p className="helper shots-page__send-note">
             Sending puts the shot counter on your screen: {drinkLabel.toLowerCase()}, {standing}, {placed}, starting from {count}.
           </p>
-          {flash.device ? (
+          {flash.connected ? (
             <SerialPanel
               log={flash.log}
               expected={flash.expected}
-              knownUrl={flash.device.url}
-              wifiLog={flash.wifiLog}
-              lastHeard={flash.lastHeard}
-              onStart={flash.startWifiLog}
-              onStop={flash.stopWifiLog}
-              onClear={flash.clearLog}
-              onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
+              monitoring={flash.monitoring}
             />
           ) : null}
         </div>
@@ -304,15 +337,14 @@ export default function ShotsPage() {
               {typed !== null && !typedOk ? <p className="board-error">A whole number from 0 to {SHOTS_MAX}.</p> : null}
             </form>
             <div className="shots-count__link" aria-live="polite">
-              {!flash.device ? (
-                <p className="helper">Find your screen (link → screen) to follow its count here over Wi-Fi.</p>
-              ) : absent ? (
-                <p className="board-error">Your screen isn’t showing the shot counter yet. Send it first.</p>
+              {connected ? (
+                absent ? (
+                  <p className="board-error">Your screen isn’t showing the shot counter yet. Send it first.</p>
+                ) : (
+                  <p className="helper">Connected: the count changes on your screen too.</p>
+                )
               ) : (
-                <p className="helper">
-                  Tips on your screen show up here, read from its log over Wi-Fi. A count, drink or way up set here reaches the screen
-                  when you send again.
-                </p>
+                <p className="helper">Connect to your screen over its Wi-Fi to change its count from here. Tips on the screen show up here too.</p>
               )}
             </div>
           </section>
@@ -354,19 +386,6 @@ export default function ShotsPage() {
                 </li>
               ))}
             </ol>
-          </section>
-
-          <section className="panel shots-wiring" aria-labelledby="shots-wiring-heading">
-            <h2 id="shots-wiring-heading">The gyro board</h2>
-            <p className="helper">
-              An MPU-9250, 6500 or 9255 board (or an MPU-6050) on I2C: <strong>SDA</strong> to <strong>GPIO 16</strong> and{' '}
-              <strong>SCL</strong> to <strong>GPIO 17</strong> (GPIO 5 and 15 on the 30-pin board), ADO and FSYNC to GND, NCS to 3.3 V.
-              Lay it with its pins along the same edge as the screen’s, so it can tell left from right.
-            </p>
-            <p className="helper">
-              The beer follows it: tilt the screen and the surface stays level; tip its top back and the level rises up the glass.
-              A shot throws the beer the way it was tipped.
-            </p>
           </section>
         </div>
       </main>

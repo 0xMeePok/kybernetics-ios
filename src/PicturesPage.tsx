@@ -29,9 +29,8 @@ import { mediaBudget } from './flashLayout.ts'
 import { useScreenContent } from './useScreenContent.ts'
 
 /**
- * Pictures (your own uploads, cropped and compressed) or Screens (the ready-made callout; the
- * website's clock is left out, see examples.ts): previewed on the screen and sent to it the same
- * way, each on its own page.
+ * Pictures (your own uploads, cropped and compressed) or Screens (the ready-made clock and
+ * callout): previewed on the screen and sent to it the same way, each on its own page.
  */
 export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' | 'screens' }) {
   const screens = page === 'screens'
@@ -151,21 +150,16 @@ export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' 
             <FlashPanel
               state={flash.state}
               blocked={flashBlocked}
-              screenUrl={flash.device?.url ?? null}
               onStartWifi={flash.startWifi}
+              onStartLinked={flash.startLinked}
               onDismiss={flash.dismiss}
+              ownWifi={flash.ownWifi}
             />
-            {flash.device ? (
+            {flash.connected ? (
               <SerialPanel
                 log={flash.log}
                 expected={flash.expected}
-                knownUrl={flash.device.url}
-                wifiLog={flash.wifiLog}
-                lastHeard={flash.lastHeard}
-                onStart={flash.startWifiLog}
-                onStop={flash.stopWifiLog}
-                onClear={flash.clearLog}
-                onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
+                monitoring={flash.monitoring}
               />
             ) : null}
           </div>

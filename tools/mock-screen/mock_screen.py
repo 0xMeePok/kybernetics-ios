@@ -2,21 +2,26 @@
 """
 A stand-in for an ESPER screen, for testing the app without the hardware.
 
-It answers the same HTTP routes as the player firmware 1.23.0 built with
-Wi-Fi on (ESPER_WIFI; kybernetics/firmware/main/web.c), keeps the same kind of
-log, and checks everything it is sent the way the screen does (header, kind,
-screen size, CRC-32). It takes every kind the player shows: pictures (JPEG,
-GIF), text designs, the shot counter, the clock, Forehead and Spin the Bottle.
-Like a real Wi-Fi build, it has no Link, so it turns down the proximity screen.
---player 1.4.0 makes it an older player that only shows pictures and GIFs.
+It answers the same HTTP routes as the player firmware 1.29.0
+(kybernetics/firmware/main/wifi_update.c), keeps the same kind of log, and
+checks every picture it is sent the way the screen does (header, kind, screen
+size, CRC-32). It takes every kind the player shows: pictures (JPEG, GIF), text
+designs, the shot counter, the clock, proximity, Forehead and Spin the Bottle.
+--player 1.23.0 makes it a player from before its own Wi-Fi, which the app
+turns down.
 
-  GET  /info             firmware, version, hostname, screen size, capacity
-  POST /media            the 4 KB header + JPEG or GIF; OK only if the CRC matches
+  GET  /info             firmware, version, board, own (its Wi-Fi's name), password, network...
   GET  /log?since=N      the last 8 KB of log, with X-Log-Start and X-Log-Next
-  GET  /scan             Wi-Fi networks "nearby" (made up, see NETWORKS below)
-  POST /wifi             ssid=...&password=... from the setup page or the app
-  GET  /status           how joining from the setup page is going
-  GET  /setup            the screen's real setup page (setup.html)
+  POST /serial           command lines, as over USB ("wifi?", "time ...", "shots 3", "near ?"...)
+  POST /media            the 4 KB header + the picture; OK only if the CRC matches
+  POST /update?board=ID&sig=HEX
+                         a signed player (refused for another board, or unsigned)
+  POST /network          ssid=...&password=... : join a shared network (Boards); empty ssid forgets
+  GET  /screens          the screens it hears on the shared network, itself first
+
+A real screen gives its own Wi-Fi's password (in /info) only to a phone on that
+Wi-Fi. The mock can't tell, so it gives it to everyone, as if every phone were
+on its own Wi-Fi; --shared makes it answer as a screen on a shared network.
 
 Extra routes that only the mock has, for testing:
 
@@ -24,11 +29,8 @@ Extra routes that only the mock has, for testing:
   GET  /mock/picture     the last picture received, as a .jpg or .gif
   GET  /mock/fail?next=crc|size|drop|busy
                          make the next picture send fail in that way, once
-  GET  /mock/hotspot     go back to set-up mode (no Wi-Fi saved, hotspot on)
 
-Nothing but the Python 3 standard library is needed. On macOS it also
-advertises itself over Bonjour (mDNS) like a real screen, using the built-in
-`dns-sd` command.
+Nothing but the Python 3 standard library is needed.
 
 Run it with:    python3 tools/mock-screen/mock_screen.py
 Stop it with:   Ctrl+C
@@ -41,12 +43,9 @@ import argparse
 import html
 import json
 import os
-import platform
-import shutil
 import signal
 import socket
 import struct
-import subprocess
 import sys
 import threading
 import time
@@ -57,12 +56,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 FIRMWARE = "ESPER player"
-VERSION = "1.23.0"
+VERSION = "1.29.0"
+OWN_WIFI_VERSION = "1.24.0"  # the first player with its own Wi-Fi
 MEDIA_PARTITION = 0x230000  # 2,240 KB, like firmware/partitions.media.csv
 HEADER_BYTES = 4096
 LOG_BYTES = 8192  # logbuf.c keeps the last 8 KB
-SETUP_IP = "192.168.4.1"
-SITE = "https://kybernetics.vercel.app"
+OWN_IP = "192.168.4.1"
 
 BOARDS = {
     "devkit-30": ("1.9-inch ST7789 on an ESP32 DevKit 30-pin", 17, 16),
@@ -90,8 +89,8 @@ def older(version: str, than: str) -> bool:
     b = [int(part) for part in than.split(".")]
     return a < b
 
-# The networks /scan reports. "password" None means an open network; "result" is
-# what joining it does (the screen's own words, from reason_words() in network.c).
+# Networks a screen can be told to join (POST /network). "result" is what joining it
+# does; any other name joins too.
 NETWORKS = [
     {"ssid": "HomeWiFi", "rssi": -48, "password": "esper1234", "result": "ok"},
     {"ssid": "CoffeeShop", "rssi": -63, "password": None, "result": "ok"},
@@ -99,16 +98,17 @@ NETWORKS = [
     {"ssid": "Silent", "rssi": -80, "password": "silent123", "result": "the router didn't answer"},
     {"ssid": "FarAway", "rssi": -91, "password": "faraway123", "result": "network not found (out of range, or 5 GHz only)"},
 ]
-REASON_CODE = {
-    "wrong password": 15,
-    "network not found (out of range, or 5 GHz only)": 201,
-    "the router didn't answer": 205,
+PROBLEM_WORD = {
+    "wrong password": "password",
+    "network not found (out of range, or 5 GHz only)": "not-found",
+    "the router didn't answer": "no-answer",
 }
 
 
 def log_line(level: str, ms: int, tag: str, message: str) -> str:
-    # The ESP32 Wi-Fi driver's own lines have no space after the tag ("wifi:connected with …").
-    gap = "" if tag == "wifi" else " "
+    # The ESP32 Wi-Fi driver's own lines have no space after the tag ("wifi:wifi driver task: …");
+    # the player's own "wifi" lines (wifi_update.c) have one.
+    gap = "" if tag == "wifi" and message.startswith("wifi driver") else " "
     return f"{level} ({ms}) {tag}:{gap}{message}\n"
 
 
@@ -203,32 +203,35 @@ class Screen:
         self.log = LogBuffer(echo=not args.quiet)
         self.code = args.code.lower()
         self.hostname = f"esper-{self.code}"
-        self.hotspot_name = f"ESPER-{self.code.upper()}"
+        self.own_name = f"ESPER-{self.code.upper()}"
+        # Twelve digits, kept in NVS on a real screen; the same every run here.
+        self.own_password = args.own_password or str(zlib.crc32(self.code.encode()) * 997 % 10**12).zfill(12)
         width, height = (int(part) for part in args.screen.lower().split("x"))
         self.width, self.height = width, height
         self.ip = args.advertise_ip or lan_ip()
         port = "" if args.port == 80 else f":{args.port}"
         self.url = f"http://{self.ip}{port}/"
-        self.local_url = f"http://{self.hostname}.local{port}/"
-        self.connected = False
-        self.network: str | None = None
-        self.setup = False
-        self.setup_state = "idle"
-        self.setup_ssid = ""
-        self.setup_problem = ""
+        # The shared network (Boards): none until it's told one, unless --shared.
+        self.net = "joined" if args.shared else "none"
+        self.network = "HomeWiFi" if args.shared else ""
+        self.address = self.ip if args.shared else ""
         self.fail_next: str | None = None
         self.picture: bytes | None = None
         self.picture_kind: str | None = None
         self.save_dir = Path(args.save_dir).expanduser().resolve()
         self.save_dir.mkdir(parents=True, exist_ok=True)
-        self.hotspot_timer: threading.Timer | None = None
         self.version = args.player
-        # Every send kept whole (header and all), as it lands in the media partition, for
-        # scripts/usb-test.cmd to write to a real screen over USB.
+        # Every send kept whole (header and all), as it lands in the media partition.
         self.media_dir = Path(args.save_media).expanduser().resolve() if args.save_media else None
         self.media_sent = 0
+        # Other screens it hears on the shared network: "ip=ESPER-NAME" from --peer.
+        self.peers = [tuple(item.split("=", 1)) for item in args.peer]
 
-    # ---- start-up, like app_main() in main.c and network_start() ----
+    @property
+    def own_wifi(self) -> bool:
+        return not older(self.version, OWN_WIFI_VERSION)
+
+    # ---- start-up, like app_main() in main.c and wifi_update_start() ----
 
     def boot(self) -> None:
         log = self.log
@@ -241,102 +244,75 @@ class Screen:
         log.add("I", "esper", "no picture yet: showing the test card", at=760)
         log.add("I", "esper", "backlight on: showing the test card", at=1068)
         log.add("I", "wifi", "wifi driver task: 3ffcb924, prio:23, stack:6656, core=0", at=1078)
-        log.add("I", "wifi_init", "rx ba win: 6", at=1128)
         log.add("I", "phy_init", "phy_version 4863,a3a4459,Oct 28 2025,14:30:06", at=1158)
-        log.add("I", "wifi", f"mode : sta (b0:3f:d3:{self.code[0:2]}:{self.code[2:4]}:{self.code[4:6]})", at=1238)
-        log.add("I", "wifi", "Set ps type: 0, coexist: 0", at=1248)
         log.blank()
-        if self.args.mode == "hotspot":
-            log.add("I", "setup", "no Wi-Fi saved yet", at=1248)
-            self.hotspot_on()
+        if self.own_wifi:
+            network = f"; network {self.network}" if self.network else ""
+            log.add("I", "wifi", f"own Wi-Fi {self.own_name} at http://{OWN_IP}/{network}", at=1248)
+            if self.net == "joined":
+                log.add("I", "wifi", f"@network joined {self.address}", at=2400)
+        log.add("I", "esper", "running from ota_0; ota_1 is free for the next version", at=1268)
+
+    # ---- the shared network, like set_network() and say_network() ----
+
+    def say_network(self) -> None:
+        if self.net == "joined":
+            self.log.add("I", "wifi", f"@network joined {self.address}")
+        elif self.net == "joining":
+            self.log.add("I", "wifi", f"@network joining {self.network}")
+        elif self.net == "failed":
+            self.log.add("W", "wifi", f"@network failed {self.problem}")
         else:
-            log.add("I", "network", 'joining saved Wi-Fi "HomeWiFi"', at=1248)
-            log.add("I", "esper", "running from ota_0; ota_1 is free for the next version", at=1268)
-            self.joined("HomeWiFi")
-        if self.args.mode == "hotspot":
-            log.add("I", "esper", "running from ota_0; ota_1 is free for the next version")
+            self.log.add("I", "wifi", "@network none")
 
-    def hotspot_on(self) -> None:
+    def set_network(self, ssid: str, password: str) -> None:
         with self.lock:
-            if self.setup:
-                return
-            self.setup = True
-            self.setup_state = "idle"
-        self.log.add("I", "setup", f'hotspot on: join "{self.hotspot_name}" (no password), then open http://{SETUP_IP}/')
-
-    def hotspot_off(self) -> None:
-        with self.lock:
-            if not self.setup:
-                return
-            self.setup = False
-            self.setup_state = "idle"
-        self.log.add("I", "setup", "hotspot off")
-
-    def joined(self, ssid: str) -> None:
-        net = next((n for n in NETWORKS if n["ssid"] == ssid), None)
-        rssi = net["rssi"] if net else -55
-        security = "WPA2-PSK" if net is None or net["password"] else "OPEN"
-        log = self.log
-        log.add("I", "wifi", "state: init -> auth (0xb0)")
-        log.add("I", "wifi", "state: auth -> assoc (0x0)")
-        log.add("I", "wifi", "state: assoc -> run (0x10)")
-        log.add("I", "wifi", f"connected with {ssid}, aid = 1, channel 6, BW20, bssid = 20:e1:5d:6e:81:08")
-        log.add("I", "wifi", f"security: {security}, phy: bgn, rssi: {rssi}, cipher(pairwise:0x3, group:0x3), pmf:0")
-        log.add("I", "esp_netif_handlers", f"sta ip: {self.ip}, mask: 255.255.255.0, gw: 192.168.0.1")
-        with self.lock:
-            self.connected = True
             self.network = ssid
-        log.add("I", "network", f"on Wi-Fi at {self.url} (also {self.local_url})")
-
-    # ---- the setup page's join, like setup_task() in network.c ----
-
-    def start_join(self, ssid: str, password: str) -> bool:
-        with self.lock:
-            if not ssid or len(ssid) >= 33 or len(password) >= 65 or self.setup_state == "joining":
-                return False
-            self.setup_state = "joining"
-            self.setup_ssid = ssid
-            self.setup_problem = ""
+            self.address = ""
+            self.net = "joining" if ssid else "none"
+        if not ssid:
+            self.log.add("I", "wifi", "@forgot")
+            self.say_network()
+            return
+        self.log.add("I", "wifi", f"@saved {ssid}")
         threading.Thread(target=self._join, args=(ssid, password), daemon=True).start()
-        return True
 
     def _join(self, ssid: str, password: str) -> None:
-        log = self.log
-        log.add("I", "network", f'joining "{ssid}"')
+        time.sleep(1)
+        self.say_network()
         net = next((n for n in NETWORKS if n["ssid"] == ssid), None)
-        if net is None:
-            result = "network not found (out of range, or 5 GHz only)"
-        elif net["password"] is not None and password != net["password"]:
+        if net is not None and net["password"] is not None and password != net["password"]:
             result = "wrong password"
         else:
-            result = net["result"]
+            result = net["result"] if net else "ok"
         time.sleep(self.args.join_seconds)
-        if result == "ok":
-            self.joined(ssid)
-            with self.lock:
-                self.setup_state = "joined"
-            log.add("I", "setup", f'joined "{ssid}" from the setup page; hotspot off in {self.args.hotspot_off} s')
-            self.hotspot_timer = threading.Timer(self.args.hotspot_off, self.hotspot_off)
-            self.hotspot_timer.daemon = True
-            self.hotspot_timer.start()
-            return
-        # Five tries, then give up (JOIN_RETRIES), each with the router's reason.
         with self.lock:
-            self.connected = False
-        for _ in range(6):
-            log.add("W", "network", f'Wi-Fi "{ssid}": {result} (reason {REASON_CODE.get(result, 2)})')
-        log.add("W", "network", f'couldn\'t join "{ssid}": {result}')
-        with self.lock:
-            self.setup_state = "failed"
-            self.setup_problem = result
+            if self.network != ssid:
+                return  # told another one meanwhile
+            if result == "ok":
+                self.net, self.address = "joined", self.ip
+            else:
+                self.net, self.problem = "failed", PROBLEM_WORD.get(result, "other")
+        self.say_network()
 
-    def back_to_setup(self) -> None:
-        with self.lock:
-            self.connected = False
-            self.network = None
-        self.log.add("I", "wifi", "state: run -> init (0x0)")
-        self.log.add("I", "setup", "no Wi-Fi saved yet")
-        self.hotspot_on()
+    # ---- commands, like serial_cmd_wifi() ----
+
+    def command(self, line: str) -> None:
+        log = self.log
+        line = line.strip()
+        if not line:
+            return
+        if line == "wifi?":
+            log.add("I", "wifi", f"@own {self.own_name}")  # the password only over USB
+            self.say_network()
+        elif line.startswith("time "):
+            log.add("I", "clock", "time set")
+        elif line.startswith("shots"):
+            log.add("I", "shots", line[len("shots ") :] if line != "shots" else "count 0")
+        elif line.startswith("near"):
+            log.add("W", "near", "the mock has no radio: no boards nearby")
+        else:
+            log.add("I", "serial", f"> {line}")
 
     # ---- pictures, like receive() in web.c and media_write_end() in media.c ----
 
@@ -370,7 +346,7 @@ class Screen:
             return not_saved(
                 "ESP_ERR_NOT_SUPPORTED",
                 "The screen couldn’t save the picture.",
-                ("W", "picture was made by a newer website; update the firmware over USB"),
+                ("W", "picture was made by a newer website; update the firmware"),
             )
         known = KINDS.get(kind)
         if not known or older(self.version, known[1]) or length == 0 or length > MEDIA_PARTITION - HEADER_BYTES:
@@ -391,13 +367,6 @@ class Screen:
                 ("W", f"picture is damaged (CRC 0x{actual:08x}, expected 0x{crc:08x})"),
             )
         name = KINDS[kind][0]
-        if kind == 6:
-            # A Wi-Fi build has no Link (ESPER_LINK depends on !ESPER_WIFI).
-            return not_saved(
-                "ESP_ERR_NOT_SUPPORTED",
-                "The screen couldn’t save the picture.",
-                ("W", "the proximity screen needs the radio link (ESPER_LINK)"),
-            )
         with self.lock:
             self.picture, self.picture_kind = stored, name
         self._save(stored, name)
@@ -479,23 +448,18 @@ class Screen:
 
 
 def allowed_origin(origin: str) -> bool:
-    """Same as allowed_origin() in web.c."""
-    if origin == SITE:
+    """A page on a private network, like wu_private_origin() in wifi_update_core.c."""
+    host = urlsplit(origin).hostname or ""
+    if host == "localhost":
         return True
-    prefix, suffix = "https://kybernetics-", ".vercel.app"
-    if origin.startswith(prefix) and origin.endswith(suffix) and len(origin) > len(prefix) + len(suffix):
-        middle = origin[len(prefix) : -len(suffix)]
-        return all(c.islower() or c.isdigit() or c == "-" for c in middle)
-    for local in ("http://localhost", "http://127.0.0.1"):
-        if origin.startswith(local):
-            rest = origin[len(local) :]
-            return rest == "" or (rest.startswith(":") and rest[1:].isdigit())
-    return False
+    parts = host.split(".")
+    if len(parts) != 4 or not all(part.isdigit() for part in parts):
+        return False
+    a, b = int(parts[0]), int(parts[1])
+    return a in (10, 127) or (a == 192 and b == 168) or (a == 172 and 16 <= b <= 31)
 
 
 def make_handler(screen: Screen):
-    setup_page = (Path(__file__).with_name("setup.html")).read_bytes()
-
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "ESPER-mock"
@@ -513,7 +477,6 @@ def make_handler(screen: Screen):
             if origin and allowed_origin(origin):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
-                self.send_header("Access-Control-Allow-Private-Network", "true")
                 self.send_header("Access-Control-Expose-Headers", "X-Log-Start, X-Log-Next")
 
         def send(self, status: HTTPStatus, body: bytes, kind: str, extra: dict[str, str] | None = None, cors: bool = False) -> None:
@@ -539,19 +502,13 @@ def make_handler(screen: Screen):
             return {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
 
         def not_found(self) -> None:
-            if screen.setup:
-                self.send_response(HTTPStatus.FOUND)
-                self.send_header("Location", f"http://{SETUP_IP}/setup")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-            else:
-                self.send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
+            self.send(HTTPStatus.NOT_FOUND, b"Not found", "text/plain")
 
         # -- routes --
 
         def do_OPTIONS(self) -> None:
             with screen.http_lock:
-                if urlsplit(self.path).path in ("/info", "/media", "/log"):
+                if screen.own_wifi:
                     self.send_response(HTTPStatus.NO_CONTENT)
                     self.cors()
                     self.send_header("Access-Control-Allow-Methods", "GET, POST")
@@ -566,17 +523,17 @@ def make_handler(screen: Screen):
             with screen.http_lock:
                 path = urlsplit(self.path).path
                 if path == "/info":
-                    self.json(
-                        HTTPStatus.OK,
-                        {
-                            "firmware": FIRMWARE,
-                            "version": screen.version,
-                            "hostname": screen.hostname,
-                            "screen": {"width": screen.width, "height": screen.height},
-                            "capacity": MEDIA_PARTITION,
-                        },
-                        cors=True,
-                    )
+                    info = {"firmware": FIRMWARE, "version": screen.version, "board": screen.args.board, "hostname": screen.hostname}
+                    if screen.own_wifi:
+                        info["own"] = screen.own_name
+                        if not screen.args.shared:
+                            info["password"] = screen.own_password
+                    info["screen"] = {"width": screen.width, "height": screen.height}
+                    info["capacity"] = MEDIA_PARTITION
+                    if screen.own_wifi:
+                        with screen.lock:
+                            info.update(network=screen.net, networkName=screen.network, address=screen.address, signed=True)
+                    self.json(HTTPStatus.OK, info, cors=True)
                 elif path == "/log":
                     try:
                         since = int(self.query().get("since", "0"))
@@ -590,29 +547,13 @@ def make_handler(screen: Screen):
                         {"X-Log-Start": str(start), "X-Log-Next": str(start + len(text))},
                         cors=True,
                     )
-                elif path == "/scan":
-                    if screen.setup_state == "joining":
-                        self.json(HTTPStatus.OK, [])
-                        return
-                    time.sleep(screen.args.scan_seconds)  # a real scan takes a moment
-                    nets = sorted(NETWORKS, key=lambda n: -n["rssi"])
-                    self.json(HTTPStatus.OK, [{"ssid": n["ssid"], "rssi": n["rssi"], "locked": n["password"] is not None} for n in nets])
-                elif path == "/status":
+                elif path == "/screens" and screen.own_wifi:
                     with screen.lock:
-                        self.json(
-                            HTTPStatus.OK,
-                            {
-                                "setup": screen.setup,
-                                "hotspot": screen.hotspot_name,
-                                "state": screen.setup_state,
-                                "ssid": screen.setup_ssid,
-                                "problem": screen.setup_problem if screen.setup_state == "failed" else "",
-                                "url": screen.url if screen.connected else "",
-                                "local": screen.local_url,
-                            },
-                        )
-                elif path == "/setup" or (path == "/" and screen.setup and not screen.connected):
-                    self.send(HTTPStatus.OK, setup_page, "text/html")
+                        me = {"own": screen.own_name, "address": screen.address if screen.net == "joined" else "",
+                              "board": screen.args.board, "version": screen.version, "heard": 0}
+                    others = [{"own": name, "address": ip, "board": screen.args.board, "version": screen.version, "heard": 2}
+                              for ip, name in screen.peers]
+                    self.json(HTTPStatus.OK, {"screens": [me, *others]}, cors=True)
                 elif path == "/":
                     self.send(HTTPStatus.OK, self.home_page(), "text/html; charset=utf-8")
                 elif path == "/mock":
@@ -631,9 +572,6 @@ def make_handler(screen: Screen):
                     screen.fail_next = what or None
                     print(f"  mock       | the next picture send will fail: {what or 'no, back to normal'}", flush=True)
                     self.send(HTTPStatus.OK, f"next send: {what or 'normal'}\n".encode(), "text/plain")
-                elif path == "/mock/hotspot":
-                    screen.back_to_setup()
-                    self.send(HTTPStatus.OK, b"set-up mode: hotspot on, no Wi-Fi saved\n", "text/plain")
                 else:
                     self.not_found()
 
@@ -653,22 +591,58 @@ def make_handler(screen: Screen):
                         announced = 0
                 if path == "/media":
                     self.media(announced)
-                elif path == "/wifi":
-                    if announced >= 256:
+                elif not screen.own_wifi:
+                    if announced:
                         self.rfile.read(announced)
-                        self.reply(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, False, "Those details are too long.")
+                    self.not_found()
+                elif path == "/serial":
+                    if announced > 4096:
+                        self.rfile.read(announced)
+                        self.reply(HTTPStatus.BAD_REQUEST, False, "The command didn't arrive.")
                         return
-                    form = parse_qs(self.rfile.read(announced).decode("utf-8", "replace"), keep_blank_values=True)
-                    ssid = form.get("ssid", [""])[0]
-                    password = form.get("password", [""])[0]
-                    if screen.start_join(ssid, password):
-                        self.reply(HTTPStatus.ACCEPTED, True, "Joining")
-                    else:
-                        self.reply(HTTPStatus.BAD_REQUEST, False, "Check the network name and password.")
+                    for line in self.rfile.read(announced).decode("utf-8", "replace").split("\n"):
+                        screen.command(line)
+                    self.reply(HTTPStatus.OK, True, "")
+                elif path == "/network":
+                    body = self.rfile.read(announced).decode("utf-8", "replace") if announced < 400 else ""
+                    form = parse_qs(body, keep_blank_values=True)
+                    ssid, password = form.get("ssid", [""])[0], form.get("password", [""])[0]
+                    if "ssid" not in form or len(ssid) > 32 or (password and not 8 <= len(password) <= 63):
+                        self.reply(HTTPStatus.BAD_REQUEST, False, "Check the Wi-Fi network's name and password.")
+                        return
+                    screen.set_network(ssid, password)
+                    self.reply(HTTPStatus.ACCEPTED, True, "Saved. Your screen is joining the network." if ssid else "Forgotten.")
+                elif path == "/update":
+                    self.update(announced)
                 else:
                     if announced:
                         self.rfile.read(announced)
                     self.not_found()
+
+        def update(self, announced: int) -> None:
+            """Like update() in wifi_update.c, short of checking the signature itself."""
+            query = self.query()
+            body = self.rfile.read(announced) if 0 < announced <= 2 * 1024 * 1024 else b""
+            board, sig = query.get("board", ""), query.get("sig", "")
+            log = screen.log
+            if board != screen.args.board:
+                log.add("W", "wifi", f"@failed other-board {board}")
+                self.reply(HTTPStatus.CONFLICT, False, "That update is for a different board.")
+                return
+            if len(sig) != 128 or any(c not in "0123456789abcdef" for c in sig):
+                log.add("W", "wifi", "@failed unsigned")
+                self.reply(HTTPStatus.FORBIDDEN, False, "That update isn't signed by Kybernetics.")
+                return
+            if len(body) < 64 * 1024 or len(body) != announced:
+                log.add("W", "wifi", "@failed size")
+                self.reply(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, False, "That isn't an update for this screen.")
+                return
+            for percent in (25, 50, 75, 100):
+                log.add("I", "wifi", f"@progress {percent}")
+            log.add("I", "wifi", f"@updated {screen.version}")
+            self.reply(HTTPStatus.OK, True, "Updated. Your screen is restarting.")
+            print(f"  mock       | took a signed update for {board} ({len(body)} bytes); a real screen restarts on it", flush=True)
+            threading.Timer(1.0, screen.boot).start()
 
         def media(self, announced: int) -> None:
             if announced <= HEADER_BYTES or announced > MEDIA_PARTITION:
@@ -702,7 +676,7 @@ def make_handler(screen: Screen):
 
         def home_page(self) -> bytes:
             with screen.lock:
-                state = "set-up mode (hotspot on)" if screen.setup and not screen.connected else f"on Wi-Fi “{screen.network}”"
+                state = f"on “{screen.network}” at {screen.address}" if screen.net == "joined" else f"own Wi-Fi {screen.own_name} only"
                 picture = (
                     f'<img src="/mock/picture?{int(time.time())}" width="{screen.width}" height="{screen.height}" alt="last picture">'
                     if screen.picture
@@ -714,75 +688,31 @@ def make_handler(screen: Screen):
 img{{display:block;image-rendering:pixelated;object-fit:contain;background:#000}} code{{background:#fff;padding:0 .3em}}</style></head>
 <body><h1>Mock ESPER screen</h1>
 <p>{html.escape(screen.hostname)} · {screen.width}×{screen.height} · player {screen.version} · {html.escape(state)}</p>
-<p>Address <code>{html.escape(screen.url)}</code> (also <code>{html.escape(screen.local_url)}</code>)</p>
+<p>Address <code>{html.escape(screen.url)}</code> · its own Wi-Fi {html.escape(screen.own_name)}, password <code>{html.escape(screen.own_password)}</code></p>
 <h2>What the glass would show</h2><div class="glass">{picture}</div>
 <p>This page refreshes every 3 seconds.</p></body></html>""".encode()
 
     return Handler
 
 
-class Advert:
-    """Bonjour/mDNS advert like the firmware's (_http._tcp, "ESPER screen", esper-xxxxxx.local)."""
-
-    def __init__(self, screen: Screen, port: int) -> None:
-        self.screen = screen
-        self.port = port
-        self.process: subprocess.Popen | None = None
-        self.zeroconf = None
-
-    def start(self) -> str:
-        # The firmware calls itself "ESPER screen"; "(mock)" tells the two apart on one network.
-        name = "ESPER screen (mock)"
-        host = f"{self.screen.hostname}.local"
-        if platform.system() == "Darwin" and shutil.which("dns-sd"):
-            # -P registers the service *and* a host name pointing at this computer's address.
-            self.process = subprocess.Popen(
-                ["dns-sd", "-P", name, "_http._tcp", "local", str(self.port), host, self.screen.ip],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return f"Bonjour: advertising “{name}” (_http._tcp) at {host} → {self.screen.ip}:{self.port} with dns-sd"
-        try:
-            from zeroconf import ServiceInfo, Zeroconf  # type: ignore
-
-            info = ServiceInfo(
-                "_http._tcp.local.",
-                f"{name}._http._tcp.local.",
-                addresses=[socket.inet_aton(self.screen.ip)],
-                port=self.port,
-                server=f"{host}.",
-            )
-            self.zeroconf = Zeroconf()
-            self.zeroconf.register_service(info)
-            return f"mDNS: advertising {host} → {self.screen.ip}:{self.port} with python-zeroconf"
-        except Exception:  # noqa: BLE001
-            return "mDNS: not advertising (needs macOS's dns-sd, or `pip install zeroconf`). Use the address instead."
-
-    def stop(self) -> None:
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-        if self.zeroconf:
-            self.zeroconf.close()
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="A stand-in ESPER screen for testing the app.")
     parser.add_argument("--port", type=int, default=80, help="HTTP port (default 80, like the real screen)")
     parser.add_argument("--bind", default="0.0.0.0", help="address to listen on (default: every network)")
-    parser.add_argument("--mode", choices=["wifi", "hotspot"], default="wifi",
-                        help="wifi: already on HomeWiFi (default). hotspot: no Wi-Fi saved, set-up mode")
+    parser.add_argument("--shared", action="store_true",
+                        help="answer as a screen on a shared network (HomeWiFi) rather than to a phone on its own Wi-Fi")
+    parser.add_argument("--own-password", help="its own Wi-Fi's 12-digit password (default: made from --code)")
+    parser.add_argument("--peer", action="append", default=[], metavar="IP=ESPER-NAME",
+                        help="another screen it hears on the shared network, for GET /screens (repeatable)")
     parser.add_argument("--code", default="4d4f43", help="the six hex digits in esper-xxxxxx (default 4d4f43)")
     parser.add_argument("--board", choices=sorted(BOARDS), default="devkit-30")
-    parser.add_argument("--player", default=VERSION, help=f"player version it says it runs (default {VERSION}); 1.4.0 shows only pictures and GIFs")
+    parser.add_argument("--player", default=VERSION, help=f"player version it says it runs (default {VERSION}); before {OWN_WIFI_VERSION} it has no own Wi-Fi")
     parser.add_argument("--screen", default="170x320", help="screen size it reports (default 170x320)")
-    parser.add_argument("--advertise-ip", help="address to report and advertise (default: this computer's LAN address)")
+    parser.add_argument("--advertise-ip", help="address to report (default: this computer's LAN address)")
     parser.add_argument("--kbps", type=float, default=0, help="receive pictures this slowly, in KB/s (default: full speed)")
-    parser.add_argument("--join-seconds", type=float, default=4, help="how long joining a Wi-Fi takes (default 4)")
-    parser.add_argument("--scan-seconds", type=float, default=1.5, help="how long a Wi-Fi scan takes (default 1.5)")
-    parser.add_argument("--hotspot-off", type=int, default=90, help="seconds the hotspot stays on after joining (default 90)")
+    parser.add_argument("--join-seconds", type=float, default=4, help="how long joining a shared network takes (default 4)")
     parser.add_argument("--save-dir", default=str(Path(__file__).with_name("received")), help="where the last picture is saved")
-    parser.add_argument("--save-media", help="also keep every send whole (header and all) in this folder, numbered, for scripts/usb-test.cmd")
-    parser.add_argument("--no-mdns", action="store_true", help="don't advertise over Bonjour/mDNS")
+    parser.add_argument("--save-media", help="also keep every send whole (header and all) in this folder, numbered")
     parser.add_argument("--quiet", action="store_true", help="don't print the log and requests")
     args = parser.parse_args()
     if len(args.code) != 6 or any(c not in "0123456789abcdefABCDEF" for c in args.code):
@@ -797,17 +727,14 @@ def main() -> None:
         sys.exit(f"Can't listen on port {args.port}: {error.strerror}. Is another mock (or a web server) running? Try --port 8080.")
     server.daemon_threads = True
 
-    print(f"Mock screen {screen.hostname} ({screen.width}x{screen.height}, player {screen.version} with Wi-Fi, {args.board})")
-    print(f"  Mode: {'set-up hotspot (no Wi-Fi saved)' if args.mode == 'hotspot' else 'on Wi-Fi “HomeWiFi”'}")
+    print(f"Mock screen {screen.own_name} ({screen.width}x{screen.height}, player {screen.version}, {args.board})")
+    print(f"  Its own Wi-Fi: {screen.own_name}, password {screen.own_password} (a real one is at http://{OWN_IP}/)")
+    print(f"  {'On the shared network HomeWiFi' if args.shared else 'Answering as if every phone were on its own Wi-Fi'}")
     print(f"  This computer:     http://127.0.0.1{'' if args.port == 80 else f':{args.port}'}/")
+    print(f"  iOS Simulator:     http://127.0.0.1{'' if args.port == 80 else f':{args.port}'}/ (type it under Connect by address)")
     print(f"  Other devices:     {screen.url}")
     print(f"  Android emulator:  http://10.0.2.2{'' if args.port == 80 else f':{args.port}'}/")
     print(f"  Last picture page: {screen.url}mock  (saved under {screen.save_dir})")
-    print("  Wi-Fi set-up: HomeWiFi's password is esper1234; FarAway is out of range; Silent never answers.")
-    advert = None
-    if not args.no_mdns:
-        advert = Advert(screen, args.port)
-        print("  " + advert.start())
     print("Press Ctrl+C to stop.\n", flush=True)
     screen.boot()
 
@@ -820,8 +747,6 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        if advert:
-            advert.stop()
         server.server_close()
         print("\nMock screen stopped.")
 

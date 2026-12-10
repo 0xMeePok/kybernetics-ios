@@ -1,6 +1,7 @@
 import AppLogPanel from '../AppLogPanel.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
+import ScreenWifiConnect from '../ScreenWifiConnect.tsx'
 import SerialPanel from '../SerialPanel.tsx'
 import { useFlash } from '../../flash/useFlash.ts'
 import { mediaBudget } from '../../flashLayout.ts'
@@ -11,7 +12,7 @@ const NOTHING = async (): Promise<never> => {
   throw new Error('Nothing to send from this page.')
 }
 
-/** link → logs: the screen's own log (GET /log) and this app's log, side by side. */
+/** link → logs: the screen's own log (GET /log, while connected) and this app's log. */
 export default function LogsPage() {
   const flash = useFlash({ screen: SCREEN, budget: mediaBudget(SCREEN_ID), source: NOTHING, identity: () => null })
   return (
@@ -19,17 +20,10 @@ export default function LogsPage() {
       <Header page="logs" />
       <main className="page-main">
         <div className="app-stack">
-          <SerialPanel
-            log={flash.log}
-            expected={flash.expected}
-            knownUrl={flash.device?.url ?? null}
-            wifiLog={flash.wifiLog}
-            lastHeard={flash.lastHeard}
-            onStart={flash.startWifiLog}
-            onStop={flash.stopWifiLog}
-            onClear={flash.clearLog}
-            onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
-          />
+          <section className="panel">
+            <ScreenWifiConnect />
+          </section>
+          <SerialPanel log={flash.log} expected={flash.expected} monitoring={flash.monitoring} />
           <AppLogPanel />
         </div>
       </main>

@@ -101,7 +101,7 @@ export default function ExamplesSection({ selectedId, statusFor, onSelect }: Exa
             options={ORIENTATION_CHOICES}
             onChange={(value) => setExampleTurn((Number(value) / 90) as ClockTurn)}
           />
-          <p className="helper">The callout is laid out for it, so it reads the right way up.</p>
+          <p className="helper">The clock and the callout are laid out for it, so they read the right way up.</p>
         </div>
       ) : null}
       {selectedId === 'callout' ? <CalloutFields /> : null}

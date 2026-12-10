@@ -205,7 +205,7 @@ export const PICTURE_ERRORS = {
   gif: 'GIFs can’t go on the callout. Choose a still JPEG, PNG or WebP picture.',
   animated: 'That picture moves. The callout needs a still JPEG, PNG or WebP picture.',
   type: 'Choose a JPEG, PNG or WebP picture.',
-  unreadable: 'This browser couldn’t open that picture. Try another one.',
+  unreadable: 'This app couldn’t open that picture. Try another one.',
 } as const
 
 const bytesAt = (bytes: Uint8Array, offset: number, text: string) =>

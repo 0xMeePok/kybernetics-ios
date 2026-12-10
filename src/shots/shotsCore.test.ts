@@ -7,7 +7,7 @@
  * means the same on both pages. Skipped where there is no C compiler.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -29,12 +29,12 @@ import {
   type Shots,
   type Turn,
 } from './shotsCore.ts'
+import { CAN_BUILD_FIRMWARE, FIRMWARE } from '../testFirmware.ts'
 
 const W = 170
 const H = 320
-const firmware = join(process.cwd(), 'firmware')
-// The firmware's C lives in the website repo (kybernetics); this app repo has no firmware/.
-const hasCompiler = spawnSync('cc', ['--version']).status === 0 && existsSync(join(process.cwd(), 'firmware', 'main'))
+const firmware = FIRMWARE
+const hasCompiler = CAN_BUILD_FIRMWARE
 const work = mkdtempSync(join(tmpdir(), 'esper-shots-'))
 const host = join(work, 'shots_host')
 

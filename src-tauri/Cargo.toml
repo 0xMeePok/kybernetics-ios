@@ -1,6 +1,6 @@
 [package]
 name = "kybernetics"
-version = "0.2.0"
+version = "0.3.0"
 description = "Kybernetics: put pictures, signs and games on your screen over Wi-Fi"
 authors = ["Kybernetics"]
 license = "MIT"

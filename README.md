@@ -2,130 +2,113 @@
 
 The [Kybernetics](https://kybernetics.vercel.app) website as an iPhone app, in the same design
 (the paper grid, DM Sans and Instrument Serif, the index / show / play / link dock, light and dark
-mode). It finds your screen on your Wi-Fi, sets up its Wi-Fi, sends pictures, signs and games to
-it, and shows its log. **Everything is over Wi-Fi: there is no USB at all.** Installing or
-updating a screen's player stays on the website, over USB.
+mode). It sends pictures, signs and games to your screen, puts screens on one network, updates
+their player and shows their logs. **Everything is over Wi-Fi: there is no USB at all.**
 
-It is the same app as [Kybernetics for Android](https://github.com/0xMeePok/esper-magician-android)
-(same page code in `src/`, same Rust in `src-tauri/src/`), plus a small Swift plugin for the
-things iOS does its own way.
+Version **0.3.0** follows the website and the player at **1.29.0**: every screen has its own
+Wi-Fi, and the app talks to it there, or at its address on a network you share with it.
 
 - **Builds:** `builds/Kybernetics-<version>-ios-simulator.zip`, for the iPhone Simulator on an
   Apple silicon Mac, and `Kybernetics-<version>-ios-unsigned.ipa`, for a real iPhone once a
   sideloading tool has signed it. Building needs Xcode: on a Mac (TESTING.md, part 1), or on
-  GitHub's Macs with the **Build iOS** workflow (TESTING.md, part 6). The **Test iOS in the
-  Simulator** workflow tests it there in the iPhone Simulator (part 7).
+  GitHub's Macs with the **Build iOS** workflow (TESTING.md, part 6).
 - **On your own iPhone, with a free Apple ID:** from a Mac with Xcode (TESTING.md, part 4), or
   from Windows with Sideloadly and the workflow's `.ipa` (TESTING.md, part 6). Either way the
   app lasts 7 days, then you install it again.
 - iOS 15 or newer. Bundle identifier `io.github.kybernetics`.
 
-## Your screen's player decides what it can take
+## How the app reaches a screen
 
-The app talks to the player (the screen's firmware) through its Wi-Fi web server. On the
-website, players from **1.6.1 on are built with Wi-Fi off**: the radio is used for the Link
-between boards instead, and the two can't be on together. A player built with Wi-Fi on
-(`CONFIG_ESPER_WIFI=y`) has the Link off.
+A screen running player **1.24.0 or newer** opens its own Wi-Fi, `ESPER-XXXXXX`, at
+`192.168.4.1`. Its 12-digit password is on the card in the box, and the screen shows a QR code
+your phone's camera joins it with. Two ways to connect:
 
-| What you send | Needs a player built with Wi-Fi, version |
-| --- | --- |
-| Pictures and GIFs, the callout | any (1.0.0 on) |
-| Text designs (signs) | 1.6.0 or newer |
-| Shot counter | 1.7.0 or newer |
-| Forehead | 1.13.0 or newer, on a board with the gyro |
-| Spin the Bottle | 1.17.0 or newer, on a board with the gyro |
+- **Its own Wi-Fi.** Join `ESPER-XXXXXX` in **Settings → Wi-Fi** (or with the QR code), come back
+  and tap **Connect**. iOS says the network has no internet: stay on it.
+- **By address, on a network you share.** Once a screen has joined your home Wi-Fi or your
+  phone's hotspot (link → Boards, "Put a screen on the network"), open **On another network?
+  Connect by address** and type the address it shows or says, like `192.168.0.42`. Players from
+  **1.27.0** also tell the app where the other screens on that network are (`GET /screens`), and
+  **Find your screens** reconnects to the ones it found before.
 
-The app reads the player's version (`GET /info`) before every send and, if it's too old, says
-so instead of sending. Your test screen (`esper-49f5c0`) runs **1.4.0**, so today it takes
-pictures, GIFs and the callout. For the rest it needs a newer player built with Wi-Fi on. The
-website doesn't publish one, so [`firmware/`](firmware/) has the website's newest player, 1.23.0,
-built with Wi-Fi on for each board it builds for (the 38-pin and 30-pin DevKits and the ESP32-C3
-Super Mini). Installing one takes USB, from a computer; `firmware/README.md` says how.
+The app reads the screen's `/info` first. A player older than 1.24.0 has no Wi-Fi of its own, and
+the app says to update it once on the Kybernetics website with a USB cable. From then on it
+updates from the app.
 
 ## What it does
-
-The website's pages, over Wi-Fi:
 
 - **index:** the home page with the keychain, the slides and the cards.
 - **show → Pictures:** your uploads (kept on the phone), crop and turn, compression with
   MozJPEG (jSquash) for pictures and gifuct-js + gifenc for GIFs.
-- **show → Screens:** the callout (your name, a short description and a QR code).
+- **show → Screens:** the digital clock (when the screen asks for the time, the app answers over
+  Wi-Fi) and the callout (your name, a short description and a QR code).
 - **show → Text:** sign designs, drawn by the screen itself.
 - **play → Shots, Forehead, Bottle:** the shot counter, the guessing game and Spin the Bottle.
-- **Brightness** on every page that sends.
-- **Send to several screens at once:** tick more than one under **Send to** on any page, and the
-  app sends to each over Wi-Fi in turn.
-
-And three pages where the website has Boards and Proximity, under **link**:
-
-- **link → screen:** find your screen by **Bonjour** (the app lists the screens on your Wi-Fi by
-  itself), by its Wi-Fi name (`ESPER-49F5C0`), its `.local` name, an IP address, or a `?screen=`
-  link. Each is checked with `GET /info` before it's used.
-- **link → setup:** set up a screen's Wi-Fi from its `ESPER-XXXXXX` hotspot (`GET /scan`,
-  `POST /wifi`, `GET /status`). You join the hotspot yourself in **Settings → Wi-Fi**: joining
-  it from inside the app needs Apple's Hotspot Configuration capability, which a free Apple ID
-  can't use.
-- **link → logs:** the screen's own log (`GET /log` every second), **What the screen reported**,
-  and the **App log**. Copy, Export (to **Files → On My iPhone → Kybernetics**) and Share (the
-  share sheet) for both.
-
-### Left out, because they need USB
-
-- **Installing or updating a player**, and the board picker.
-- **The digital clock:** the screen only learns the time over USB, or from a board linked to it
-  over USB. Sent over Wi-Fi it would wait for the time for ever.
-- **Proximity** and **Boards**: they work through the radio Link between boards, which is off in
-  a player built with Wi-Fi, and pairing a C3 with a DevKit is done over USB. Sending to several
-  boards through a hub is replaced by sending to each screen over Wi-Fi.
-- **Live controls over USB** (changing a shot counter or spinning the bottle while the board is
-  plugged in). Over Wi-Fi the app sends the game, and the screen's button and gyro play it.
+- **link → Boards:** put a screen on your network over its own Wi-Fi (`POST /network`), find the
+  screens there, and choose what each one shows.
+- **link → Proximity:** the proximity screen, on the screens you reach.
+- **link → Update:** a short guide that sends the newest player over Wi-Fi (`POST /update`,
+  signed). The players come with the app, in `public/firmware/esper-1.9/<board>/` (ESP32-C3
+  Super Mini, 30-pin and 38-pin DevKits), so it works with no internet. The screen checks the
+  signature before it switches, and keeps what it shows.
+- **link → Logs** (only in the app): your screen's own log, live over Wi-Fi (`GET /log`), and
+  the **App log** (every request with its status, size and time). Copy, Export (to **Files → On
+  My iPhone → Kybernetics**) and Share.
+- **Brightness** on every page that sends, and **What the screen reported** after each send:
+  the screen's log, checked against the CRC of what was sent.
 
 ### iOS specifics
 
 - **Local Network.** iOS asks once whether Kybernetics may "find and connect to devices on your
-  local network". Allow it: Bonjour and every request to the screen need it. If you said no,
-  turn it on in **Settings → Privacy & Security → Local Network**; the app says so when Bonjour is
-  blocked.
-- **Bonjour** goes through Apple's `NWBrowser`, in the app's Swift plugin
-  ([`src-tauri/plugins/kybernetics/ios/Sources/KyberneticsPlugin.swift`](src-tauri/plugins/kybernetics/ios/Sources/KyberneticsPlugin.swift)),
-  allowed by `NSBonjourServices` (`_http._tcp`) in Info.plist. Raw multicast, as the Android app
-  uses, needs an entitlement Apple must grant. NWBrowser gives a service's address but not its
-  host name, so the app gets the `esper-xxxxxx` name from `GET /info`.
-- **Native HTTP:** requests go through the app's Rust code, as on Android, so there are no
-  https-to-http or CORS blocks.
-- The plugin also does the clipboard, the share sheet and **Open Settings** (the app's own page
-  in Settings; iOS doesn't let an app open the Wi-Fi page).
+  local network". Allow it: every request to the screen needs it. If you said no, turn it on in
+  **Settings → Privacy & Security → Local Network**.
+- **Native HTTP:** requests go through the app's Rust code (`screen_request` in
+  `src-tauri/src/http.rs`), so there are no https-to-http or CORS blocks, and the app can talk
+  to any address on your network.
+- **Joining a screen's Wi-Fi** is done in Settings: joining it from inside the app needs Apple's
+  Hotspot Configuration capability, which a free Apple ID can't use. The app's Swift plugin
+  ([`src-tauri/plugins/kybernetics/ios/Sources/KyberneticsPlugin.swift`](src-tauri/plugins/kybernetics/ios/Sources/KyberneticsPlugin.swift))
+  opens Settings, and does the clipboard and the share sheet.
+- **Not used any more:** the Bonjour browser in the Swift plugin, the Rust discovery
+  (`discovery.rs`) and the `--autotest` launch argument. Since 1.24 a screen is found by its own
+  Wi-Fi or its address, not by Bonjour. They're still in the code, and nothing calls them.
 
 ## Status
 
-Everything up to building the app is done and checked on this Mac without Xcode: the page code
-and its tests (the same 275 as on Android), the Xcode project (made by `tauri ios init`), and
-the Swift plugin, type-checked against Tauri's own Swift code. Building the app needs Xcode, so
-the Simulator build and its Release come once Xcode is installed (TESTING.md, part 1).
+0.3.0, 10 December 2026:
 
-On 5 December 2026 the work moved to a Windows PC and that Mac's build tools were removed
-([Kybernetics for Android's WINDOWS.md](https://github.com/0xMeePok/esper-magician-android/blob/main/WINDOWS.md)
-has the hand-over). Xcode only runs on macOS, so since 6 December the **Build iOS** workflow
-(`.github/workflows/build-ios.yml`) builds the app on GitHub's Macs instead: the unsigned iPhone
-`.ipa` always, the Simulator app when asked, and **Test iOS in the Simulator** tests it there.
-Both are started by hand; they cost nothing, since this repo is public.
+- **Tests:** `npm test` runs 302 (79 more skip without the firmware's sources). With them, all
+  381 pass, including the checks that the app and the player's C code agree:
+  `KYBERNETICS_FIRMWARE=~/Desktop/Repos/esper-magician/firmware npm test` (needs `cc`).
+- **In the iPhone Simulator, against a real ESP32-C3 Super Mini on 1.29.0** on home Wi-Fi:
+  connect by address, its live log, sending a text design (the screen's CRC matched), Boards and
+  **Find your screens** after a restart, and **Update over Wi-Fi** (the screen took 1.29.0 again
+  and kept its design).
+- **Not checked yet:** joining a screen's own Wi-Fi from a real iPhone (the Simulator shares the
+  Mac's Wi-Fi, so it can't), the app on a real iPhone, and an automatic Simulator test (the old
+  one tested the removed flows).
 
 ## Where this code came from
 
-The same as the Android app: the website,
-[`0xMeePok/kybernetics`](https://github.com/0xMeePok/kybernetics), at commit **`3d72f51`**
-(4 Dec 2026), with USB and the Link removed and the app's own pages added. The Android repo's
-README lists every change. On top of that, here:
+The website, [`0xMeePok/esper-magician`](https://github.com/0xMeePok/esper-magician), at
+commit **`d1f58e7`** (9 Dec 2026, player 1.29.0). Its `src/` was taken whole, then:
 
-- `src-tauri/plugins/kybernetics/`: the Swift plugin (`browse_start`, `browse_stop`,
-  `copy_text`, `share_text`, `open_settings`).
-- `src-tauri/gen/apple/`: the Xcode project. `project.yml` is what to edit (then run `xcodegen`
-  in that folder): it carries the Local Network and Bonjour keys, and puts Homebrew's Node and
-  rustup's Rust on the PATH of the "Build Rust Code" step, because Xcode doesn't see your
-  Terminal's PATH.
-- `src-tauri/Info.ios.plist`: the same keys, which Tauri's command-line builds merge in.
+- **Requests go through native HTTP** (`src/native/http.ts`) instead of the browser's `fetch`;
+  `src/flash/screenWifi.ts` keeps the website's API.
+- **USB is gone:** Web Serial, the flasher, Improv, the board picker, the USB update and the
+  live USB controls, with their tests. Pages show only the Wi-Fi way.
+- **Added:** link → Logs, **Connect by address**, and app wording ("this app", "on this device")
+  where the website says "this browser" or "this site".
+- **Firmware tests** that build the player's C code look for it at `KYBERNETICS_FIRMWARE`
+  (`src/testFirmware.ts`) and skip without it.
+- **The players** in `public/firmware/esper-1.9/` are the website's 1.29.0 builds, signatures
+  included.
 
-Keep `src/` the same as in the Android repo.
+On top of that, here: the Swift plugin (`src-tauri/plugins/kybernetics/`), the Xcode project
+(`src-tauri/gen/apple/`; edit `project.yml`, then run `xcodegen` in that folder) and
+`src-tauri/Info.ios.plist` (the Local Network key, which Tauri's command-line builds merge in).
+[Kybernetics for Android](https://github.com/0xMeePok/esper-magician-android) has the same Rust
+side, but its `src/` is a separate copy: a change here doesn't reach it.
 
 ## Build it yourself
 
@@ -143,48 +126,45 @@ Then, for the Simulator:
 scripts/build-ios-sim.sh
 ```
 
-It runs the tests, builds the app for the iPhone Simulator (no signing needed) and zips it into
-`builds/` with its `.sha256`. For your own iPhone, `scripts/open-xcode.sh` opens the project in
-Xcode with Tauri's tool running beside it (TESTING.md, part 4).
+It installs the packages (`npm ci`), runs the tests, builds the app for the iPhone Simulator (no
+signing needed) and zips it into `builds/` with its `.sha256`. `KYB_SKIP_SETUP=1` skips the
+install and the tests, for a quick rebuild. For your own iPhone, `scripts/open-xcode.sh` opens
+the project in Xcode with Tauri's tool running beside it (TESTING.md, part 4).
 
 `scripts/build-ios-unsigned.sh` builds the iPhone app without signing it
 (`tauri ios build --target aarch64 --no-sign`) into
 `builds/Kybernetics-<version>-ios-unsigned.ipa`, for Sideloadly or AltStore to sign with your
 Apple ID. The **Build iOS** workflow runs it on GitHub's Macs (TESTING.md, part 6).
 
-## The mock screen and the smoke test
+## The mock screen
 
 [`tools/mock-screen/mock_screen.py`](tools/mock-screen/mock_screen.py) stands in for a screen
-(Python 3, nothing else). The Simulator shares your Mac's network, so the mock is at
-`127.0.0.1` there, and Bonjour finds it.
+running player 1.29.0 (Python 3, nothing else; `npm run mock`). It answers `/info`, `/log`,
+`/serial`, `/media`, `/update`, `/network` and `/screens` the way the player does, checks every
+send's CRC, and shows the last picture at `http://127.0.0.1/mock`. The Simulator shares your
+Mac's network, so in the app you connect to it by address, `127.0.0.1`.
 
-The app can press its own buttons for a quick check of a build (it does nothing unless asked):
-
-```bash
-xcrun simctl launch booted io.github.kybernetics --autotest '{"screen":"127.0.0.1","send":["callout","text","shots"]}'
-```
-
-Its `autotest: …` lines are in the App log, and in the Mac's log stream (TESTING.md).
-
-`scripts/simulator-test.sh` does the whole check in one command: it starts three mocks (a
-1.23.0 screen, one in set-up mode, a 1.4.0 player), boots an iPhone Simulator, installs the
-Simulator app and runs the autotest twice, expecting 0 problems against the 1.23.0 mock and
-exactly the four "too old" refusals against the 1.4.0 one. There's no iPhone Simulator for
-Windows, so without a Mac the **Test iOS in the Simulator** workflow
-(`.github/workflows/test-ios-simulator.yml`) runs it on GitHub's Macs (TESTING.md, part 7).
+- `--shared` answers as a screen on a shared network (HomeWiFi) instead of to a phone on its
+  own Wi-Fi, so it leaves its password out of `/info`, as a real screen does.
+- `--peer IP=ESPER-NAME` adds another screen it hears there, for `GET /screens`.
+- `--player 1.23.0` makes it a player from before its own Wi-Fi, which the app turns down.
+- `--port`, `--code`, `--board`, `--screen`, `--kbps` (slow sends), `--save-media` (keep every
+  send); `--help` lists them all.
+- `curl "http://127.0.0.1/mock/fail?next=crc"` (or `size`, `drop`, `busy`) makes the next send
+  fail that way, once.
 
 ## Project layout
 
 ```
-src/                         the page (React 19 + TypeScript), the same as the Android app's
-src-tauri/                   the Rust side (Tauri 2): http.rs, discovery.rs, files.rs
-  plugins/kybernetics/       the Swift plugin: Bonjour (NWBrowser), clipboard, share sheet, Settings
+src/                         the page (React 19 + TypeScript), from the website
+src-tauri/                   the Rust side (Tauri 2): http.rs, files.rs (discovery.rs unused)
+  plugins/kybernetics/       the Swift plugin: clipboard, share sheet, Settings (Bonjour unused)
   gen/apple/                 the Xcode project (project.yml → kybernetics.xcodeproj)
-  Info.ios.plist             Local Network and Bonjour keys
+  Info.ios.plist             the Local Network key
+public/firmware/esper-1.9/   the players the Update page sends, one folder per board
 tools/mock-screen/           the mock screen
-scripts/                     build-ios-sim.sh, build-ios-unsigned.sh, simulator-test.sh, open-xcode.sh, env.sh
-.github/workflows/           build-ios.yml (the builds) and test-ios-simulator.yml (the Simulator
-                             test) on GitHub's Macs, started by hand
+scripts/                     build-ios-sim.sh, build-ios-unsigned.sh, open-xcode.sh, env.sh
+.github/workflows/           build-ios.yml: the builds on GitHub's Macs, started by hand
 builds/                      the Simulator build and its SHA-256
 ```
 

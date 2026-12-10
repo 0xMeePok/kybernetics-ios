@@ -306,25 +306,20 @@ export default function GuessPage() {
           <FlashPanel
             state={flash.state}
             blocked={blocked}
-            screenUrl={flash.device?.url ?? null}
             onStartWifi={flash.startWifi}
+            onStartLinked={flash.startLinked}
             onDismiss={flash.dismiss}
+            ownWifi={flash.ownWifi}
           />
           <p className="helper guess-page__send-note">
             Sending puts Forehead on your screen: {index ? index.decks : 0} {index?.decks === 1 ? 'deck' : 'decks'}, {totalWords} words,{' '}
             {saved.seconds} s a round, held with its pins on the {saved.turn === 3 ? 'left' : 'right'}.
           </p>
-          {flash.device ? (
+          {flash.connected ? (
             <SerialPanel
               log={flash.log}
               expected={flash.expected}
-              knownUrl={flash.device.url}
-              wifiLog={flash.wifiLog}
-              lastHeard={flash.lastHeard}
-              onStart={flash.startWifiLog}
-              onStop={flash.stopWifiLog}
-              onClear={flash.clearLog}
-              onUseScreen={(url, localUrl) => flash.useScreen(url, localUrl)}
+              monitoring={flash.monitoring}
             />
           ) : null}
         </div>
@@ -427,7 +422,7 @@ export default function GuessPage() {
               <li>Tip your head down when you get it, up to pass. Level again before the next.</li>
               <li>When the time’s up, take it off to see how you did. Tilt it left or right to go back to the decks.</li>
             </ol>
-            <p className="helper">It needs the gyro board wired as on the Shots page.</p>
+            <p className="helper">It needs the gyro board.</p>
           </section>
         </div>
       </main>
